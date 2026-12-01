@@ -1,6 +1,6 @@
 @echo off
 rem Build the plugin.  Usage:  scripts\build.bat [Release^|Debug]
-rem Output: build\<config>\plugin\TransposePlugin_artefacts\<config>\VST3\Guitar Transpose.vst3
+rem Output: build\<config>\plugin\TransposePlugin_artefacts\<config>\VST3\Guitar Tools.vst3
 setlocal
 set CONFIG=%~1
 if "%CONFIG%"=="" set CONFIG=Release

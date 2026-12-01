@@ -983,6 +983,9 @@ No lean: the original is late as often as the copies, so no side is always first
    size that is a multiple of 32, timing stays in range, power within 0.7 dB).
    The double is the main feature; the quad is marked "beta" (user, 2026-12-01).
 3. Plugin: rename identity, parameters, sections, latency = transpose latency + x.
+   **Done 2026-12-01 (Live doubler only, generic UI):** "Guitar Tools" by "Kursat", `Kuzu` / `GtTl`,
+   `com.kursat.guitartools`. New parameters `transposeOn`, `doubler`, `takes`, `timing`, `timingJitter`, `timingDrift`,
+   `pitch`, `pitchJitter`, `wander`, `levelSpread`, `toneSpread`, `decorr`, `width`, `copies`, `seed`. pluginval passes.
 4. UI in the Guitar Lab look, with Stage + Takes view.
 5. Installer + local release script + README/manual, v0.1.0. Ask before tag and push.
    The installer ships a third-party notices file (MIT: Signalsmith Stretch, Signalsmith Linear, VST3 SDK). JUCE is used under Starter.

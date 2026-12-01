@@ -38,8 +38,8 @@ public:
     // Allocates. Call outside the audio thread.
     void prepare(double sampleRate, int maxBlockSize, int numInputChannels);
 
-    // A change of takes, seed or decorr starts new takes at the next block (a click is accepted).
-    // The other values apply from the next note.
+    // A change of takes or seed starts new takes at the next block (a click is accepted).
+    // Decorr, width and copies apply at once; the other values from the next note.
     void setParams(const DoublerParams& params);
 
     int latencySamples() const;
@@ -98,6 +98,7 @@ private:
 
         // velvet filter: the high part goes through sparse taps
         std::array<int, velvetPulses> velvetPos {};
+        std::array<float, velvetPulses> velvetPulse {};   // +-1 with its fade, before the decorr amount
         std::array<float, velvetPulses> velvetGain {};
         int velvetTaps = 0;
         std::vector<float> velvetHistory;
@@ -107,6 +108,7 @@ private:
 
     void startTakes();
     void startTake(int index, uint64_t seed, uint64_t colourSeed);
+    void updateVelvet(Take& take) const;
     bool detectPick(const float* mid, int n);
     void processTake(int index, const float* ring, int n, bool onset, float* y, double* delays);
     void colour(Take& take, float* y, const double* delays, int n);
@@ -120,6 +122,7 @@ private:
 
     DoublerParams params;
     bool newTakesPending = true;
+    bool velvetPending = false;
     double fs = 48000.0;
     int numIn = 0;
 

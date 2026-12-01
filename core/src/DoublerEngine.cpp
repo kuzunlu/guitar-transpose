@@ -142,8 +142,10 @@ void DoublerEngine::prepare(double sampleRate, int /*maxBlockSize*/, int numInpu
 
 void DoublerEngine::setParams(const DoublerParams& p)
 {
-    if (p.takes != params.takes || p.seed != params.seed || p.decorr != params.decorr)
+    if (p.takes != params.takes || p.seed != params.seed)
         newTakesPending = true;
+    if (p.decorr != params.decorr)
+        velvetPending = true;
     params = p;
     params.takes = std::clamp(params.takes, 2, maxTakes);
     params.timingMs = std::clamp(params.timingMs, 0.0f, static_cast<float>(maxTimingMs));
@@ -211,26 +213,37 @@ void DoublerEngine::startTake(int index, uint64_t seed, uint64_t colourSeed)
     // 30 dB over its length. Scaled to unit energy, so the level stays the same.
     const int n = static_cast<int>(t.velvetHistory.size());
     const double grid = static_cast<double>(n) / velvetPulses;
-    const double amount = std::clamp(static_cast<double>(params.decorr), 0.0, 1.0);
-    double energy = 1.0;
     t.velvetPos[0] = 0;
-    t.velvetGain[0] = 1.0f;
+    t.velvetPulse[0] = 1.0f;
     t.velvetTaps = 1;
     for (int k = 1; k < velvetPulses && n > velvetPulses; ++k)
     {
         const int pos = std::min(static_cast<int>(k * grid + t.colourRng.uniform(0.0, grid - 1.0)), n - 1);
         const double sign = t.colourRng.uniform(0.0, 1.0) < 0.5 ? -1.0 : 1.0;
-        const double g = amount * sign * std::pow(10.0, -1.5 * pos / n);
         t.velvetPos[static_cast<size_t>(t.velvetTaps)] = pos;
-        t.velvetGain[static_cast<size_t>(t.velvetTaps)] = static_cast<float>(g);
+        t.velvetPulse[static_cast<size_t>(t.velvetTaps)] = static_cast<float>(sign * std::pow(10.0, -1.5 * pos / n));
         ++t.velvetTaps;
-        energy += g * g;
     }
-    for (int k = 0; k < t.velvetTaps; ++k)
-        t.velvetGain[static_cast<size_t>(k)] /= static_cast<float>(std::sqrt(energy));
+    updateVelvet(t);
     std::fill(t.velvetHistory.begin(), t.velvetHistory.end(), 0.0f);
     t.velvetWrite = 0;
     t.decorrLo1 = t.decorrLo2 = 0.0;
+}
+
+// The decorr amount scales the pulses, not the dry tap; the whole filter keeps unit energy.
+void DoublerEngine::updateVelvet(Take& t) const
+{
+    const double amount = std::clamp(static_cast<double>(params.decorr), 0.0, 1.0);
+    double energy = 1.0;
+    for (int k = 1; k < t.velvetTaps; ++k)
+    {
+        const double g = amount * t.velvetPulse[static_cast<size_t>(k)];
+        t.velvetGain[static_cast<size_t>(k)] = static_cast<float>(g);
+        energy += g * g;
+    }
+    t.velvetGain[0] = 1.0f;
+    for (int k = 0; k < t.velvetTaps; ++k)
+        t.velvetGain[static_cast<size_t>(k)] /= static_cast<float>(std::sqrt(energy));
 }
 
 // ---------------------------------------------------------------- processing
@@ -241,6 +254,12 @@ void DoublerEngine::process(const float* const* in, float* const* out, int numSa
         return;
     if (newTakesPending)
         startTakes();
+    if (velvetPending)
+    {
+        for (auto& t : takes)
+            updateVelvet(t);
+        velvetPending = false;
+    }
 
     const double norm = std::sqrt(2.0 / params.takes);
     const double copiesGain = norm * std::pow(10.0, params.copiesDb / 20.0);

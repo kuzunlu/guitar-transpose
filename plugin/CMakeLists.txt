@@ -1,15 +1,14 @@
 # The VST3 wrapper. Only plugin glue lives here; the DSP is in tp_core.
 #
-# COMPANY_NAME, PRODUCT_NAME and the two 4-letter codes are placeholders.
-# Choose the final ones before the plugin is used in real Ableton projects:
-# the VST3 ID is made from the codes, and changing them later means old
-# projects can no longer find the plugin.
+# Final identity (PLAN 16.1). Ableton groups plugins by COMPANY_NAME, so all of the user's plugins use "Kursat".
+# Never change the two 4-letter codes after v0.1.0: the VST3 ID is made from them, and saved projects
+# find the plugin by it.
 juce_add_plugin(TransposePlugin
-    COMPANY_NAME "KU Audio"
-    PRODUCT_NAME "Guitar Transpose"
-    BUNDLE_ID com.kuaudio.guitartranspose
+    COMPANY_NAME "Kursat"
+    PRODUCT_NAME "Guitar Tools"
+    BUNDLE_ID com.kursat.guitartools
     PLUGIN_MANUFACTURER_CODE Kuzu
-    PLUGIN_CODE Gtrp
+    PLUGIN_CODE GtTl
     FORMATS VST3 Standalone
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
@@ -17,7 +16,7 @@ juce_add_plugin(TransposePlugin
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_CATEGORIES Fx "Pitch Shift")
+    VST3_CATEGORIES Fx)
 
 target_sources(TransposePlugin PRIVATE
     PluginProcessor.cpp)
