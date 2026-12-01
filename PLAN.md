@@ -977,7 +977,11 @@ No lean: the original is late as often as the copies, so no side is always first
 1. **[DONE 2026-11-24]** Python reference `reference/tp_double.py`, tests `double_tests.py`, listening tool
    `render_double.py`. Results in 16.6. **Next: the user listens on real amped tracks.**
 2. C++ `DoublerEngine` in tp_core + unit tests (safe before `prepare()`, no allocation in `process`,
-   reported = measured latency).
+   reported = measured latency). Live first (`tp_double.py`), then Studio bend (`tp_double_studio.py`).
+   **Live part done 2026-12-01:** `core/include/tp/DoublerEngine.h`, `core/src/DoublerEngine.cpp`, tests in
+   `tests/DoublerEngineTests.cpp` (original = input delayed by exactly 12 with spread 0, same output at any block
+   size that is a multiple of 32, timing stays in range, power within 0.7 dB).
+   The double is the main feature; the quad is marked "beta" (user, 2026-12-01).
 3. Plugin: rename identity, parameters, sections, latency = transpose latency + x.
 4. UI in the Guitar Lab look, with Stage + Takes view.
 5. Installer + local release script + README/manual, v0.1.0. Ask before tag and push.
@@ -1062,7 +1066,15 @@ quality of the algorithms**. Ableton removes the latency on playback (PDC).
 - Ideas for later, if listening asks for more: drift tied to tracked overtones (peak-locked) instead of bins;
   a new drift field at every pick (a new "pluck"); borrowing the pick noise of another, similar note.
 
-### 16.8 "Analyse and play again" on the DI (user choice 2026-11-24)  **[FIRST VERSION — waiting for the user to listen]**
+### 16.8 "Analyse and play again" on the DI (user choice 2026-11-24)  **[DROPPED 2026-12-01 — kept for reference only]**
+**User listening (2026-11-26): play-again quad is the worst of all, with a "scratched vinyl" effect** in every
+rebuilt version (also new overtones with the old residual, old overtones with the new residual, and the "follow" fix
+where the residual turns with its overtone). The residual is mostly the tracks' misfit (50–95 % of its energy sits on
+overtone bins), not noise. The cause was not found, and no measure matched the user's ears. Dropped: Studio goes back
+to "bend" (16.7). The quad ships marked "beta"; it is improved later on real DI recordings, judged by ear.
+Also found: the quad sounded quieter only because the render script peak-normalised each file (quads have higher
+peaks for the same loudness). Compare files at equal RMS.
+
 User: Studio still sounds quite different from the true quad. Why: the true takes are made from the note list
 (new overtone phases and new pick noise per take); the doubler only bends one recording, so it keeps its fine
 detail. User chose: (1) analyse the recording and play each take again; (2) work on the **clean DI**, one take per

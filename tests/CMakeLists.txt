@@ -1,5 +1,6 @@
 add_executable(tp_tests
     DelayLineTests.cpp
+    DoublerEngineTests.cpp
     SignalsmithEngineTests.cpp)
 
 target_link_libraries(tp_tests PRIVATE tp_core Catch2::Catch2WithMain)

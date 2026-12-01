@@ -1,6 +1,7 @@
 # tp_core: the DSP. Plain C++20, no JUCE, so it can be tested and reused on its own.
 add_library(tp_core STATIC
     src/DelayLine.cpp
+    src/DoublerEngine.cpp
     src/PassThroughEngine.cpp
     src/SignalsmithEngine.cpp)
 

@@ -50,3 +50,5 @@ One line per decision, newest last. Numbers are in `docs/RESULTS.md`.
 
 - 2026-11-26 — Releases are built on the user's PC by a PowerShell script (CMake, Inno Setup, `gh release create`), not GitHub Actions.
 - 2026-11-27 — JUCE is used under the free Starter licence, not AGPLv3, so selling stays possible. The repo is public with no LICENSE file (all rights reserved). The installer must ship the MIT notices of Signalsmith and the VST3 SDK.
+- 2026-12-01 — "Analyse and play again" is dropped (play-again quad judged worst, "scratched vinyl"). Studio goes back to bend. The quad ships as "beta" and does not block v0.1.0. From now on the doubler is judged by ear on real DI recordings, not on the synthetic guitar.
+- 2026-12-01 — C++ Live doubler differs from `tp_double.py` in four small ways: its own random numbers (splitmix64 + Box-Muller, the same on every compiler, so the numbers are not NumPy's); 32-sample steps start at each host block start; the old read head in a crossfade never reads closer than 12 samples (the reference read zeros there); level and tone smoothing always runs.
