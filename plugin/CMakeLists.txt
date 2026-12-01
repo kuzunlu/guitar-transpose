@@ -11,7 +11,7 @@ juce_add_plugin(TransposePlugin
     PLUGIN_CODE GtTl
     FORMATS VST3 Standalone
     IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
@@ -19,7 +19,17 @@ juce_add_plugin(TransposePlugin
     VST3_CATEGORIES Fx)
 
 target_sources(TransposePlugin PRIVATE
-    PluginProcessor.cpp)
+    PluginProcessor.cpp
+    PluginEditor.cpp
+    DoublerView.cpp
+    ReverbSection.cpp
+    ReverbDisplay.cpp
+    ReverbPage.cpp
+    History.cpp
+    MidiLearn.cpp
+    Presets.cpp
+    IrImport.cpp
+    Toolbar.cpp)
 
 target_compile_definitions(TransposePlugin PUBLIC
     JUCE_WEB_BROWSER=0
@@ -30,7 +40,39 @@ target_link_libraries(TransposePlugin
     PRIVATE
         tp_core
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# A tool that saves pictures of the editor (tools/screenshots). Off by default; never part of a release.
+option(TP_SCREENSHOTS "Build the tool that saves pictures of the editor" OFF)
+if(TP_SCREENSHOTS)
+    juce_add_console_app(GuitarToolsScreenshot PRODUCT_NAME "GuitarToolsScreenshot")
+    target_sources(GuitarToolsScreenshot PRIVATE
+        ${CMAKE_SOURCE_DIR}/tools/screenshots/main.cpp
+        PluginProcessor.cpp
+        PluginEditor.cpp
+        DoublerView.cpp
+        ReverbSection.cpp
+        ReverbDisplay.cpp
+        ReverbPage.cpp
+        History.cpp
+        MidiLearn.cpp
+        Presets.cpp
+        IrImport.cpp
+        Toolbar.cpp)
+    target_include_directories(GuitarToolsScreenshot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(GuitarToolsScreenshot PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_MODAL_LOOPS_PERMITTED=1
+        "JucePlugin_Name=\"Guitar Tools\""
+        "JucePlugin_VersionString=\"${PROJECT_VERSION}\"")
+    target_link_libraries(GuitarToolsScreenshot PRIVATE
+        tp_core
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags)
+endif()

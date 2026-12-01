@@ -2,7 +2,9 @@
 add_library(tp_core STATIC
     src/DelayLine.cpp
     src/DoublerEngine.cpp
+    src/DoublerStudio.cpp
     src/PassThroughEngine.cpp
+    src/ReverbEngine.cpp
     src/SignalsmithEngine.cpp)
 
 target_include_directories(tp_core PUBLIC include)

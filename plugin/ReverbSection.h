@@ -1,0 +1,57 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "tp/ReverbEngine.h"
+
+#include <array>
+
+// The Reverb section of the plugin (PLAN.md section 17): its parameters, its engine, on/off and what its view needs.
+// When the section is off and has faded out, the engine is not run at all (no CPU). Switching it on starts with an
+// empty room. The reverb has no latency, so on/off never moves the track in time.
+class ReverbSection
+{
+public:
+    static void addParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout);
+    static juce::String decayId (int band, const char* field);   // "rvDk1Freq" ...
+    static juce::String postId (int band, const char* field);    // "rvEq1Gain" ...
+
+    explicit ReverbSection (juce::AudioProcessorValueTreeState& state);
+
+    void prepare (double sampleRate, int maxBlockSize);
+    void reset();
+
+    // A stereo buffer, in place. bpm: the host tempo for the synced predelay and gate hold (0 = unknown: 120).
+    void process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm);
+
+    // The current settings, as the engine gets them (the view draws its curves from these).
+    tp::ReverbParams currentParams (double bpm) const;
+    bool isOn() const { return on->load() > 0.5f; }
+
+    // The view's spectrum: the section's mono output and input, only written while the view asks for them.
+    static constexpr int viewSize = 16384;
+    std::atomic<bool> viewWanted { false };
+    juce::AbstractFifo viewFifo { viewSize };
+    std::array<float, viewSize> viewSamples {};   // after the section (Post)
+    std::array<float, viewSize> viewInput {};     // before it (Pre), same positions
+    std::atomic<double> viewSampleRate { 48000.0 };
+    std::atomic<double> lastBpm { 120.0 };
+
+private:
+    juce::AudioProcessorValueTreeState& state;
+    tp::ReverbEngine engine;
+    juce::AudioBuffer<float> wet;
+    juce::SmoothedValue<float> amount;
+    bool running = false;
+
+    std::atomic<float>* on = nullptr;
+    std::atomic<float>*style = nullptr, *space = nullptr, *decay = nullptr, *predelay = nullptr, *predelaySync = nullptr,
+                       *predelayOffset = nullptr, *character = nullptr, *thickness = nullptr, *distance = nullptr,
+                       *brightness = nullptr, *width = nullptr, *mix = nullptr, *freeze = nullptr, *ducking = nullptr,
+                       *gate = nullptr, *gateHold = nullptr, *gateSync = nullptr, *inputDb = nullptr, *inputPan = nullptr,
+                       *outputDb = nullptr, *outputPan = nullptr;
+    struct DecayPtrs { std::atomic<float>*on, *type, *freq, *factor, *q; };
+    struct PostPtrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place; };
+    std::array<DecayPtrs, tp::ReverbParams::decayBands> decayBands {};
+    std::array<PostPtrs, tp::ReverbParams::postBands> postBands {};
+};

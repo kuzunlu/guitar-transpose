@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 
 #include <cmath>
 
@@ -11,7 +12,8 @@ TransposeProcessor::TransposeProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      params (*this, nullptr, "TransposeState", createParameters())
+      params (*this, nullptr, "TransposeState", createParameters()),
+      reverb (params)
 {
     transposeParam = params.getRawParameterValue ("transpose");
     fineParam = params.getRawParameterValue ("fine");
@@ -34,6 +36,8 @@ TransposeProcessor::TransposeProcessor()
     widthParam = params.getRawParameterValue ("width");
     copiesParam = params.getRawParameterValue ("copies");
     seedParam = params.getRawParameterValue ("seed");
+
+    presetStore.onLoaded = [this] { undoHistory.snapshot(); };
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createParameters()
@@ -41,7 +45,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
     using namespace juce;
 
     // IDs are saved in Ableton projects. Never rename them; add new ones instead.
-    return {
+    AudioProcessorValueTreeState::ParameterLayout layout {
         std::make_unique<AudioParameterInt> (ParameterID { "transpose", 1 }, "Transpose", -12, 12, 0,
                                              AudioParameterIntAttributes().withLabel ("st")),
         std::make_unique<AudioParameterInt> (ParameterID { "fine", 1 }, "Fine", -50, 50, 0,
@@ -74,7 +78,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
         std::make_unique<AudioParameterFloat> (ParameterID { "copies", 2 }, "Copies Level", NormalisableRange<float> (-24.0f, 6.0f, 0.1f), 0.0f,
                                                AudioParameterFloatAttributes().withLabel ("dB")),
         std::make_unique<AudioParameterInt> (ParameterID { "seed", 2 }, "New Takes", 1, 100, 1),
+        std::make_unique<AudioParameterBool> (ParameterID { "dbView", 3 }, "Doubler View", true,
+                                              AudioParameterBoolAttributes().withAutomatable (false)),
     };
+    ReverbSection::addParameters (layout);
+    return layout;
 }
 
 std::unique_ptr<juce::AudioParameterFloat> TransposeProcessor::percent (const juce::String& id, const juce::String& name, float defaultValue)
@@ -99,6 +107,7 @@ tp::DoublerParams TransposeProcessor::doublerParams() const
     p.width = widthParam->load() / 100.0f;
     p.copiesDb = copiesParam->load();
     p.seed = static_cast<uint32_t> (seedParam->load());
+    p.studio = static_cast<int> (modeParam->load()) == studio;   // one Mode switch for both sections
     return p;
 }
 
@@ -124,11 +133,17 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     doubler.prepare (sampleRate, samplesPerBlock, channels);
     doubler.setParams (doublerParams());
-    doublerBypass.prepare (channels, doubler.latencySamples());
+    doublerBypass.prepare (channels, doubler.latencySamples (true)); // room for Studio
     doublerBypass.setDelay (doubler.latencySamples());
     doublerBuffer.setSize (2, samplesPerBlock, false, false, true);
     doublerAmount.reset (sampleRate, smoothingSeconds);
     doublerAmount.setCurrentAndTargetValue (doublerOnParam->load() > 0.5f && channels == 2 ? 1.0f : 0.0f);
+    stereoTrack = channels == 2;
+    viewSampleRate = sampleRate;
+    sumLL = sumRR = sumLR = 0.0;
+
+    reverb.prepare (sampleRate, samplesPerBlock);
+    transposeRunning = doublerRunning = false;
 
     currentMode = static_cast<int> (modeParam->load());
     updateLatency();
@@ -141,12 +156,15 @@ void TransposeProcessor::releaseResources()
     dryDelay.reset();
     doubler.reset();
     doublerBypass.reset();
+    reverb.reset();
 }
 
 void TransposeProcessor::updateLatency()
 {
     const int transposeLatency = engineFor (currentMode).latencySamples();
     dryDelay.setDelay (transposeLatency);
+
+    doublerBypass.setDelay (doubler.latencySamples());
 
     const int latency = transposeLatency + doubler.latencySamples();
     if (latency != getLatencySamples())
@@ -164,9 +182,10 @@ bool TransposeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
     return layouts.getMainInputChannelSet() == out;
 }
 
-void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
+    midi.process (midiMessages);
 
     const int numSamples = buffer.getNumSamples();
     const int channels = getTotalNumOutputChannels();
@@ -189,20 +208,33 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     auto& engine = engineFor (currentMode);
     engine.setRatio (ratio);
+    doubler.setParams (doublerParams()); // before updateLatency: the doubler's latency follows the Mode too
     updateLatency(); // some engines need more delay for up-shifts
 
     // At 0 st / 0 cents the plugin outputs the dry signal, delayed by the same latency,
     // so switching to 0 does not move the track in time.
+    // The engine only runs while it is wanted (no CPU when off). Switched on again, it starts empty and fades in
+    // once its output is real, after its latency.
     const bool unshifted = semitones == 0 && cents == 0;
-    const bool transposeOn = transposeOnParam->load() > 0.5f;
-    wetAmount.setTargetValue (unshifted || ! transposeOn ? 0.0f : mixParam->load() / 100.0f);
+    const bool transposeWanted = transposeOnParam->load() > 0.5f && ! unshifted;
+    if (transposeWanted && ! transposeRunning)
+    {
+        engine.reset();
+        transposeRunning = true;
+        transposeWarmup = engine.latencySamples();
+    }
+    wetAmount.setTargetValue (transposeWanted && transposeWarmup <= 0 ? mixParam->load() / 100.0f : 0.0f);
     outputGain.setTargetValue (juce::Decibels::decibelsToGain (outputParam->load()));
 
     if (dryBuffer.getNumSamples() < numSamples)
         dryBuffer.setSize (channels, numSamples, false, false, true); // only if the host breaks its promise
 
     dryDelay.process (buffer.getArrayOfReadPointers(), dryBuffer.getArrayOfWritePointers(), numSamples);
-    engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), numSamples);
+    if (transposeRunning)
+    {
+        engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), numSamples);
+        transposeWarmup -= numSamples;
+    }
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -217,15 +249,28 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         }
     }
 
+    if (transposeRunning && ! transposeWanted && ! wetAmount.isSmoothing())
+        transposeRunning = false;   // faded out: stop running
+
     // Doubler (PLAN 16), after the transpose section. It needs a stereo output; on a mono track it stays off.
-    doubler.setParams (doublerParams());
-    doublerAmount.setTargetValue (doublerOnParam->load() > 0.5f && channels == 2 ? 1.0f : 0.0f);
+    // Like Transpose it only runs while wanted, and fades in once its output is real.
+    const bool doublerWanted = doublerOnParam->load() > 0.5f && channels == 2;
+    if (doublerWanted && ! doublerRunning)
+    {
+        doubler.reset();
+        doublerRunning = true;
+        doublerWarmup = doubler.latencySamples();
+    }
+    doublerAmount.setTargetValue (doublerWanted && doublerWarmup <= 0 ? 1.0f : 0.0f);
 
     if (doublerBuffer.getNumSamples() < numSamples)
         doublerBuffer.setSize (2, numSamples, false, false, true); // only if the host breaks its promise
 
-    if (channels == 2)
+    if (doublerRunning)
+    {
         doubler.process (buffer.getArrayOfReadPointers(), doublerBuffer.getArrayOfWritePointers(), numSamples);
+        doublerWarmup -= numSamples;
+    }
     doublerBypass.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), numSamples);
 
     if (channels != 2)
@@ -234,7 +279,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         return;
     }
 
-    for (int i = 0; i < numSamples; ++i)
+    for (int i = 0; doublerRunning && i < numSamples; ++i) // not running: its buffer holds nothing to mix
     {
         const float amount = doublerAmount.getNextValue();
 
@@ -244,11 +289,67 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             out[i] = amount * doublerBuffer.getSample (ch, i) + (1.0f - amount) * out[i];
         }
     }
+    if (doublerRunning && ! doublerWanted && ! doublerAmount.isSmoothing())
+        doublerRunning = false;   // faded out: stop running
+
+    // Reverb (PLAN 17), after the doubler.
+    double bpm = 0.0;
+    if (auto* head = getPlayHead())
+        if (auto position = head->getPosition())
+            if (auto tempo = position->getBpm())
+                bpm = *tempo;
+    reverb.process (buffer, numSamples, bpm);
+
+    pushViewFrame (buffer, numSamples);
 }
 
+void TransposeProcessor::pushViewFrame (const juce::AudioBuffer<float>& out, int numSamples)
+{
+    if (numSamples <= 0 || ! doublerViewWanted.load())
+        return;   // nobody looks: no measuring
+
+    const auto* l = out.getReadPointer (0);
+    const auto* r = out.getReadPointer (1);
+    double ll = 0.0, rr = 0.0, lr = 0.0;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        ll += (double) l[i] * l[i];
+        rr += (double) r[i] * r[i];
+        lr += (double) l[i] * r[i];
+    }
+    const double a = 1.0 - std::exp (-numSamples / (0.3 * getSampleRate()));
+    sumLL += a * (ll / numSamples - sumLL);
+    sumRR += a * (rr / numSamples - sumRR);
+    sumLR += a * (lr / numSamples - sumLR);
+    if (sumLL + sumRR > 1e-9)
+    {
+        correlation = (float) (sumLR / std::sqrt (sumLL * sumRR + 1e-20));
+        monoSumDb = (float) (10.0 * std::log10 (std::max (sumLL + sumRR + 2.0 * sumLR, 1e-20) / (2.0 * (sumLL + sumRR))));
+    }
+
+    ViewFrame f;
+    f.samples = numSamples;
+    const bool on = doublerAmount.getCurrentValue() > 0.0f;
+    f.pick = on && doubler.pickCount() != lastPickCount;
+    lastPickCount = doubler.pickCount();
+    for (int t = 0; t < tp::DoublerEngine::maxTakes; ++t)
+    {
+        f.peak[(size_t) t] = on ? doubler.takePeak (t) : 0.0f;
+        f.lateMs[(size_t) t] = (float) (doubler.takeLate (t) * 1000.0 / getSampleRate());
+        f.cents[(size_t) t] = (float) doubler.takeCents (t);
+    }
+
+    const auto scope = viewFifo.write (1);
+    if (scope.blockSize1 > 0)
+        viewFrames[(size_t) scope.startIndex1] = f;
+}
+
+// The project keeps the settings and, beside them, the MIDI Learn links (not part of presets or Undo).
 void TransposeProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = params.copyState().createXml())
+    auto tree = params.copyState();
+    tree.appendChild (midi.toTree(), nullptr);
+    if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -256,12 +357,19 @@ void TransposeProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (params.state.getType()))
-            params.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto tree = juce::ValueTree::fromXml (*xml);
+            const auto links = tree.getChildWithName ("MIDI");
+            midi.fromTree (links);
+            tree.removeChild (links, nullptr);
+            params.replaceState (tree);
+            undoHistory.clear();
+        }
 }
 
 juce::AudioProcessorEditor* TransposeProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new GuitarToolsEditor (*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

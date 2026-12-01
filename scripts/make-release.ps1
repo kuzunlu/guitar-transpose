@@ -1,0 +1,89 @@
+# Makes the files of a GitHub release on this computer (no GitHub Actions):
+#   build\release\Guitar-Tools-vX.Y.Z.zip        (VST3 folder + standalone app + third-party notices)
+#   build\release\Guitar-Tools-Setup-X.Y.Z.exe   (the installer, Inno Setup 6)
+#   build\release\notes.md                       (text for the release page)
+# Run it on a tagged commit with no uncommitted changes:
+#   git tag vX.Y.Z
+#   powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1
+# Add -Publish to also push main and the tag, and create the GitHub release with gh:
+#   powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1 -Publish
+# Copied from Guitar Lab's tools\make-release.ps1.
+
+param([switch]$Publish)
+
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path -Parent $PSScriptRoot)
+
+# A release is always an exact tag, built from committed code.
+$tag = git describe --tags --match "v[0-9]*"   # v0.1.0 on the tag itself, v0.1.0-2-gabc1234 after it
+if ($LASTEXITCODE -ne 0 -or -not $tag -or $tag.Contains('-')) { throw "This commit has no version tag. Tag it first: git tag vX.Y.Z" }
+if (git status --porcelain --untracked-files=no) { throw "There are uncommitted changes. Commit them first." }
+$number = $tag.Substring(1)   # v0.1.0 -> 0.1.0
+
+# The version in CMakeLists.txt is the one the plugin shows and reports to the DAW; it must match the tag.
+if (-not (Select-String -Path CMakeLists.txt -SimpleMatch "VERSION $number " -Quiet)) { throw "CMakeLists.txt project() VERSION is not $number." }
+
+$iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+          "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+          "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw "Inno Setup 6 was not found." }
+
+# test.bat builds the Release VST3, the standalone app and the tests, then runs the tests.
+cmd /c .\scripts\test.bat Release   # ".\": cmd may not search the current folder (NoDefaultCurrentDirectoryInExePath)
+if ($LASTEXITCODE -ne 0) { throw "Build or tests failed." }
+
+& $iscc /Q "/DAppVersion=$number" installer\GuitarTools.iss
+if ($LASTEXITCODE -ne 0) { throw "The installer build failed." }
+
+$built = "build\Release\plugin\TransposePlugin_artefacts\Release"
+$out = "build\release"
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force "$out\files" | Out-Null
+Copy-Item -Recurse "$built\VST3\Guitar Tools.vst3" "$out\files\"
+Copy-Item "$built\Standalone\Guitar Tools.exe" "$out\files\"
+Copy-Item "THIRD_PARTY_NOTICES.txt" "$out\files\"
+# Windows' own tar writes a standard zip (Compress-Archive in PowerShell 5.1 writes "\" in the paths).
+& "$env:SystemRoot\System32\tar.exe" -a -c -f "$out\Guitar-Tools-$tag.zip" -C "$out\files" "Guitar Tools.vst3" "Guitar Tools.exe" "THIRD_PARTY_NOTICES.txt"
+if ($LASTEXITCODE -ne 0) { throw "Making the zip failed." }
+Remove-Item -Recurse -Force "$out\files"
+$installer = "Guitar-Tools-Setup-$number.exe"
+Copy-Item "build\installer\$installer" "$out\"
+
+$notes = @'
+**Guitar Tools** by Kursat: **Transpose**, a guitar **Doubler** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
+
+**Easiest:** run `INSTALLER`, then rescan plugins in Ableton (Options > Preferences > Plug-ins > Rescan). It shows up under **Kursat**.
+It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalone app into `C:\Program Files\Guitar Tools\`.
+
+**Or by hand:** unzip `Guitar-Tools-TAG.zip`, copy the `Guitar Tools.vst3` folder to `C:\Program Files\Common Files\VST3\`, then rescan plugins.
+
+**Doubler:** put the plugin on a **stereo** track, after your amp sim, and tick **Doubler**. Takes = 2 gives a double (original left, a new take right). Every take plays each note a little early or late, a little sharp or flat, louder or softer, like a player recording the part again. The original moves too, so no take is always first. **New takes** rolls a new set. Hover over any control for help.
+- 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
+- **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
+
+**Reverb** (Reverb tab, after the Doubler): three styles (Modern rooms, Vintage digital, Plate), one Space knob from a small room to a cathedral, Decay Rate, Predelay (also tempo-synced), Character, Thickness, Distance, Brightness, Width, Ducking, Auto Gate and Freeze. A 6-band **Decay Rate EQ** sets how long each frequency rings, a 6-band **Post EQ** (cuts up to 96 dB/oct, each band on stereo, left, right, mid or side) shapes the tone. The view shows the spectrum (Post or Pre+Post), the decay time per frequency and both EQs: drag the dots, mouse wheel for width, double-click to add, right-click for more. **Drop an impulse response (WAV/AIFF) on the window** to set the reverb from a real room.
+
+**In the header:** presets (search, favourites, tags; factory presets appear in Documents\Kursat\Guitar Tools\Presets the first time you open the list), Undo/Redo, A/B/Copy and **MIDI Learn** (send MIDI to this track: on a MIDI track set MIDI To = this track, Guitar Tools).
+
+**CPU:** every section that is switched off uses no CPU; the views can be switched off too.
+
+**Transpose (beta):** shifts the guitar up or down in semitones. Live mode is a temporary engine with about 40 ms of delay (Ableton makes up for it on playback).
+
+Needs 64-bit Windows. The installer is not signed, so Windows SmartScreen may warn: choose More info > Run anyway.
+'@
+$notes.Replace('INSTALLER', $installer).Replace('TAG', $tag) | Out-File -Encoding utf8 "$out\notes.md"
+
+Write-Host ""
+Write-Host "Release files for $tag are in $((Resolve-Path $out).Path):"
+Get-ChildItem $out | ForEach-Object { Write-Host "  $($_.Name)" }
+
+if ($Publish)
+{
+    git push origin main
+    if ($LASTEXITCODE -ne 0) { throw "git push failed." }
+    git push origin $tag
+    if ($LASTEXITCODE -ne 0) { throw "Pushing the tag failed." }
+    gh release create $tag "$out\$installer" "$out\Guitar-Tools-$tag.zip" --title "Guitar Tools $tag" --notes-file "$out\notes.md"
+    if ($LASTEXITCODE -ne 0) { throw "gh release create failed." }
+    Write-Host "Published $tag."
+}

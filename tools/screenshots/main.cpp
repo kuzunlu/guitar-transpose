@@ -1,0 +1,180 @@
+// Saves a picture of the real editor while a test guitar part plays through the doubler.
+// No window is shown and no audio device is opened. Used to check the UI layout.
+// Build: cmake -S . -B build\Shots -G Ninja -DCMAKE_BUILD_TYPE=Release -DTP_SCREENSHOTS=ON
+//        cmake --build build\Shots --target GuitarToolsScreenshot
+// Run:   build\Shots\...\GuitarToolsScreenshot.exe <output folder>
+
+#include "IrImport.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include "PluginEditor.h"
+#include "PluginProcessor.h"
+
+#include <cmath>
+
+namespace
+{
+void pump (int ms)
+{
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (ms);
+}
+
+void set (TransposeProcessor& p, const juce::String& id, float value)
+{
+    auto* param = p.state().getParameter (id);
+    param->setValueNotifyingHost (param->convertTo0to1 (value));
+}
+
+// Plucked notes every 250 ms with a pick noise burst (like tests/DoublerEngineTests.cpp).
+float pluck (int n, double fs)
+{
+    static const double roots[] = { 82.4, 110.0, 98.0, 123.5 };
+    const int spacing = (int) (0.25 * fs);
+    const int note = n / spacing, start = note * spacing;
+    const double t = (n - start) / fs, f = roots[note % 4];
+    double v = 0.0;
+    for (int h = 1; h <= 12; ++h)
+        v += 0.3 / h * std::sin (2.0 * juce::MathConstants<double>::pi * f * h * t);
+    v *= std::exp (-t / 0.15);
+    if (n - start < (int) (0.002 * fs))
+        v += 0.3 * (juce::Random::getSystemRandom().nextFloat() * 2.0 - 1.0);
+    return (float) v;
+}
+
+// IR import round trip: our own reverb's impulse response with known settings, imported again. Prints the decay
+// per octave of the original and of the imported settings, and checks that a sine sweep is refused.
+void irCheck (TransposeProcessor& proc, const juce::File& outDir)
+{
+    constexpr double fs = 48000.0;
+    tp::ReverbParams original;
+    original.mix = 1.0f;
+    original.space = 0.6f;
+    original.brightness = 0.4f;
+    original.decayEq[0] = { true, tp::DecayBand::bell, 500.0f, 0.6f, 1.0f };
+    tp::ReverbEngine engine;
+    engine.prepare (fs, 512);
+    engine.setParams (original);
+    juce::AudioBuffer<float> ir (2, (int) (fs * 7));
+    ir.clear();
+    ir.setSample (0, 0, 1.0f);
+    ir.setSample (1, 0, 1.0f);
+    for (int start = 0; start < ir.getNumSamples(); start += 512)
+    {
+        const int n = std::min (512, ir.getNumSamples() - start);
+        float* ch[] = { ir.getWritePointer (0, start), ir.getWritePointer (1, start) };
+        engine.process (ch, ch, n);
+    }
+    auto write = [&] (const juce::File& f, const juce::AudioBuffer<float>& b)
+    {
+        f.deleteFile();
+        juce::WavAudioFormat wav;
+        auto stream = f.createOutputStream();
+        if (auto writer = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (stream.release(), fs, 2, 24, {}, 0)))
+            writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    };
+    const auto file = outDir.getChildFile ("roundtrip_ir.wav");
+    write (file, ir);
+    const auto error = IrImport::apply (file, proc.state());
+    std::printf ("IR import: %s\n", error.isEmpty() ? "ok" : error.toRawUTF8());
+    const auto got = proc.reverbSection().currentParams (120.0);
+    std::printf ("  space %.2f (original %.2f), decay rate %.2f, brightness %.2f (original %.2f), distance %.2f, predelay %.1f ms\n",
+                 got.space, original.space, got.decayRate, got.brightness, original.brightness, got.distance, got.predelayMs);
+    for (double f : { 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0 })
+        std::printf ("  %5.0f Hz: original %.2f s, imported %.2f s\n", f, tp::ReverbEngine::targetDecay (original, f),
+                     tp::ReverbEngine::targetDecay (got, f));
+    for (int b = 0; b < 6; ++b)
+        std::printf ("  post band %d: %s %.0f Hz %+.1f dB\n", b + 1, got.postEq[(size_t) b].enabled ? "on " : "off",
+                     got.postEq[(size_t) b].freq, got.postEq[(size_t) b].gainDb);
+
+    juce::AudioBuffer<float> sweep (2, (int) (fs * 4));
+    for (int i = 0; i < sweep.getNumSamples(); ++i)
+    {
+        const double t = i / fs, phase = 2.0 * juce::MathConstants<double>::pi * 20.0 * 4.0 / std::log (1000.0) * (std::exp (t / 4.0 * std::log (1000.0)) - 1.0);
+        sweep.setSample (0, i, (float) (0.5 * std::sin (phase)));
+        sweep.setSample (1, i, (float) (0.5 * std::sin (phase)));
+    }
+    const auto sweepFile = outDir.getChildFile ("sweep.wav");
+    write (sweepFile, sweep);
+    const auto sweepError = IrImport::apply (sweepFile, proc.state());
+    std::printf ("sweep: %s\n", sweepError.isEmpty() ? "ACCEPTED (wrong)" : sweepError.toRawUTF8());
+}
+
+juce::TabbedButtonBar* findTabs (juce::Component* root)
+{
+    for (auto* c : root->getChildren())
+        if (auto* t = dynamic_cast<juce::TabbedButtonBar*> (c))
+            return t;
+    return nullptr;
+}
+
+void shoot (TransposeProcessor& proc, juce::Component& editor, const juce::File& file)
+{
+    constexpr double fs = 48000.0;
+    constexpr int block = 256;
+    juce::AudioBuffer<float> buffer (2, block);
+    juce::MidiBuffer midi;
+    int n = 0;
+    for (int b = 0; b < (int) (3.2 * fs / block); ++b)
+    {
+        for (int i = 0; i < block; ++i, ++n)
+            buffer.setSample (0, i, pluck (n, fs)), buffer.setSample (1, i, buffer.getSample (0, i));
+        proc.processBlock (buffer, midi);
+        if (b % 8 == 0)
+            pump (1);
+    }
+    pump (100);
+    file.deleteFile();
+    juce::FileOutputStream out (file);
+    juce::PNGImageFormat().writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds()), out);
+    std::printf ("saved %s\n", file.getFullPathName().toRawUTF8());
+}
+} // namespace
+
+int main (int argc, char* argv[])
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::File outDir (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
+    outDir.createDirectory();
+
+    TransposeProcessor proc;
+    proc.setPlayConfigDetails (2, 2, 48000.0, 256);
+    proc.prepareToPlay (48000.0, 256);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+
+    set (proc, "doubler", 1.0f);
+    set (proc, "takes", 0.0f);
+    shoot (proc, *editor, outDir.getChildFile ("double.png"));
+
+    set (proc, "takes", 2.0f);
+    shoot (proc, *editor, outDir.getChildFile ("quad.png"));
+
+    set (proc, "mode", 1.0f);
+    shoot (proc, *editor, outDir.getChildFile ("studio.png"));
+
+    set (proc, "doubler", 0.0f);
+    shoot (proc, *editor, outDir.getChildFile ("off.png"));
+
+    // the Reverb tab, with a few bands in both EQs
+    set (proc, "mode", 0.0f);
+    set (proc, "doubler", 1.0f);
+    set (proc, "reverbOn", 1.0f);
+    set (proc, "rvMix", 40.0f);
+    set (proc, "rvSpace", 62.0f);
+    set (proc, "rvDk1On", 1.0f);
+    set (proc, "rvDk1Factor", 160.0f);
+    set (proc, "rvDk4On", 1.0f);
+    set (proc, "rvDk4Factor", 50.0f);
+    set (proc, "rvEq1On", 1.0f);
+    set (proc, "rvEq1Freq", 120.0f);
+    set (proc, "rvEq1Slope", 3.0f);
+    set (proc, "rvEq3On", 1.0f);
+    set (proc, "rvEq3Gain", 4.0f);
+    set (proc, "rvEq6On", 1.0f);
+    set (proc, "rvEq6Freq", 9000.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (1);
+    shoot (proc, *editor, outDir.getChildFile ("reverb.png"));
+
+    editor.reset();
+    irCheck (proc, outDir);
+    return 0;
+}

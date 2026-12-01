@@ -1,19 +1,33 @@
-# Guitar Transpose
+# Guitar Tools
 
-A VST3 plugin for guitar, made for Ableton Live on Windows. **Work in progress, not ready to use.**
+A VST3 plugin for guitar by Kursat, made for Ableton Live on Windows. Three sections, in this order (a Delay is coming):
 
-It will have two parts:
+- **Transpose (beta)**: shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string guitar.
+- **Doubler**: turns one take into a real-sounding double (or quad) track. It is not a widener or a delayed copy. Every take plays each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player recording the part again. The original is take 1 and moves too, so no take is always first.
+- **Reverb**: the feature set of FabFilter Pro-R 2, our own sound: three styles (Modern, Vintage, Plate), Space, Decay Rate, Predelay, Character, Thickness, Distance, Brightness, Width, a 6-band Decay Rate EQ, a 6-band Post EQ, Ducking, Auto Gate, Freeze, and IR import (drop an impulse response on the window).
 
-- **Transpose**: shifts a guitar DI up or down in pitch with very low delay, so you can play in a lower tuning without retuning. Made for 6- and 7-string guitar.
-- **Doubler**: turns one take into a real-sounding double or quad track. Each new take gets its own small timing, pitch and tone changes, like a human playing the part again. It is not a simple widener or a delayed copy.
+Presets, Undo/Redo, A/B and MIDI Learn are in the header and cover all sections. A section that is switched off uses no CPU.
 
-The plugin will be renamed to **Guitar Tools** before the first release (v0.1.0).
+## Install
+
+Download the setup .exe from [Releases](https://github.com/kuzunlu/guitar-transpose/releases), run it, then rescan plugins in Ableton. It shows up under **Kursat**.
+
+## Use the doubler
+
+1. Put Guitar Tools on a **stereo** track, after your amp sim.
+2. Tick **Doubler**. Takes = 2 (double) is the main feature; 4 (quad) is beta.
+3. Press **New takes** until you like it. Hover over any control for help.
+4. For recorded tracks, set **Mode** to **Studio**: it listens ahead (about 0.7 s, Ableton makes up for it), finds every pick,
+   lets takes come early as well as late, and gives the copies new overtone detail.
+
+The window shows a **Stage** (one speaker per take, how late it plays and its pitch), the **Takes** (the last 3 seconds of every take; each pick is blue when that take came early, orange when late) and a **Mono** strip (does it hold up when summed to mono).
 
 ## Where the project stands
 
-- The sound engines are first built and tested in Python + NumPy, in `reference/`. These files are the spec for the C++ code.
-- The plugin shell is in C++ with JUCE. Right now it uses the Signalsmith Stretch library as a temporary engine.
-- The doubler is still in the Python research stage.
+- The sound engines are first built and tested in Python + NumPy, in `reference/`. These files are the spec for the C++ code in `core/`.
+- The doubler is in C++ (`core/src/DoublerEngine.cpp`, Studio parts in `core/src/DoublerStudio.cpp`).
+- The reverb is in C++ only (`core/src/ReverbEngine.cpp`): a feedback network is too slow to tune in Python. Its tests measure the decay per octave.
+- Transpose uses the Signalsmith Stretch library as a temporary engine.
 
 The full plan is in [PLAN.md](PLAN.md). Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md), measured numbers in [docs/RESULTS.md](docs/RESULTS.md).
 
@@ -27,7 +41,11 @@ scripts\build.bat Release
 scripts\test.bat Release
 ```
 
-The plugin ends up in `build\Release\plugin\TransposePlugin_artefacts\Release\VST3\`.
+The plugin ends up in `build\Release\plugin\TransposePlugin_artefacts\Release\VST3\Guitar Tools.vst3`.
+
+A release is made on this PC, not with GitHub Actions: tag the commit, then run
+`powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1` (add `-Publish` to upload it with `gh`).
+It needs Inno Setup 6.
 
 ## Python reference
 
@@ -42,4 +60,4 @@ python render.py in.wav out.wav -2
 ## License
 
 All rights reserved. You may read the code, but not copy or reuse it.
-JUCE is used under its free Starter licence.
+JUCE is used under its free Starter licence. Third-party notices: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

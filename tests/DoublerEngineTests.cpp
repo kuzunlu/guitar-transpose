@@ -1,5 +1,6 @@
 #include "TestSignals.h"
 
+#include "DoublerStudio.h"
 #include "tp/DoublerEngine.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -135,7 +136,7 @@ TEST_CASE("Doubler: every take keeps its timing inside the range, and the copies
     d.setParams(p);
 
     const auto in = plucks(static_cast<int>(fs * 4));
-    const double hiLimit = 12 + p.timingMs * 1e-3 * fs + 5e-3 * fs + 32;   // spread + band + one block of drift
+    const double hiLimit = 12 + p.timingMs * 1e-3 * fs + 10e-3 * fs + 32;   // spread + a matched splice's reach + one block
     double lo[4] = { 1e9, 1e9, 1e9, 1e9 }, hi[4] = {};
     for (size_t start = 0; start < in.size(); start += 32)
     {
@@ -175,5 +176,167 @@ TEST_CASE("Doubler: output power equals the input's in both speakers together")
     // a mono input sent to both speakers has twice its power
     const double db = 10.0 * std::log10((energy(out.left) + energy(out.right)) / (2.0 * energy(in)));
     std::printf("  %d takes: power %+.2f dB\n", takes, db);
+    CHECK(std::abs(db) < 1.5);
+}
+
+// ---------------------------------------------------------------- Studio mode
+
+namespace
+{
+// The plucked part, then 1.5 s of silence, so everything played comes out despite the latency.
+Signal studioPart(double seconds)
+{
+    auto x = plucks(static_cast<int>(fs * seconds));
+    x.resize(x.size() + static_cast<size_t>(fs * 1.5), 0.0f);
+    return x;
+}
+
+tp::DoublerParams studioParams()
+{
+    tp::DoublerParams p;
+    p.studio = true;
+    return p;
+}
+} // namespace
+
+TEST_CASE("Doubler Studio: with no spread, every take is the input delayed by exactly the reported latency")
+{
+    tp::DoublerEngine d;
+    d.prepare(fs, 64, 1);
+    auto p = studioParams();
+    p.timingMs = p.pitchCents = p.wanderCents = p.levelDb = p.tone = p.decorr = 0.0f;
+    d.setParams(p);
+    const int latency = d.latencySamples();
+    std::printf("  Studio latency: %d samples (%.0f ms)\n", latency, 1000.0 * latency / fs);
+    CHECK(d.latencySamples(false) == 12);
+
+    const auto in = studioPart(4.0);
+    const auto out = run(d, in, 64);
+
+    double worstL = 0.0, worstR = 0.0;
+    for (size_t n = static_cast<size_t>(latency) + 4800; n < in.size(); ++n)
+    {
+        worstL = std::max(worstL, static_cast<double>(std::abs(out.left[n] - in[n - static_cast<size_t>(latency)])));
+        worstR = std::max(worstR, static_cast<double>(std::abs(out.right[n] - in[n - static_cast<size_t>(latency)])));
+    }
+    std::printf("  largest difference: original %.2g, copy %.2g\n", worstL, worstR);
+    CHECK(worstL < 1e-5);
+    CHECK(worstR < 1e-4);   // the copy goes through the drift STFT (with no drift)
+}
+
+// Karplus-Strong strings every 250 ms, noise from the LCG of TestSignals.h, so the Python reference can make
+// exactly the same signal. 4 s of notes, then 1.5 s of silence.
+Signal ksPlucks()
+{
+    uint32_t seed = 4242;
+    auto lcg = [&seed]
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<double>(seed >> 8) / 8388608.0 - 1.0;
+    };
+    const int n = static_cast<int>(fs * 4), spacing = static_cast<int>(0.25 * fs);
+    const double roots[] = { 82.4, 110.0, 98.0, 123.5 };
+    Signal x(static_cast<size_t>(n + static_cast<int>(fs * 1.5)), 0.0f);
+    for (int start = 0, note = 0; start < n; start += spacing, ++note)
+    {
+        const auto period = static_cast<size_t>(std::lround(fs / roots[note % 4]));
+        std::vector<double> line(period);
+        for (auto& v : line)
+            v = 0.5 * lcg();
+        double prev = 0.0;
+        for (int i = start; i < std::min(n, start + spacing); ++i)
+        {
+            const auto j = static_cast<size_t>(i - start) % period;
+            const double v = line[j];
+            line[j] = 0.996 * 0.5 * (v + prev);
+            prev = v;
+            x[static_cast<size_t>(i)] = static_cast<float>(v);
+        }
+    }
+    return x;
+}
+
+TEST_CASE("Doubler Studio: the pick finder finds what reference/tp_double_studio.py finds")
+{
+    // python find_picks on the same signal (16 notes, 3 extra picks)
+    const std::vector<int64_t> expected { 64, 12032, 14528, 24064, 36032, 48064, 60032, 72064, 84032, 96064,
+                                          108032, 117952, 120064, 132032, 144064, 156032, 168064, 180032, 190720 };
+    const auto x = ksPlucks();
+    tp::detail::PickFinder finder;
+    finder.prepare(fs);
+    std::vector<int64_t> found;
+    for (size_t start = 0; start < x.size(); start += 64)
+    {
+        int64_t picks[8];
+        const int n = static_cast<int>(std::min<size_t>(64, x.size() - start));
+        const int count = finder.process(x.data() + start, static_cast<int64_t>(start), n, picks, 8);
+        found.insert(found.end(), picks, picks + count);
+    }
+    std::printf("  picks found: %d, reference: %d\n", static_cast<int>(found.size()), static_cast<int>(expected.size()));
+    REQUIRE(found.size() == expected.size());
+    for (size_t i = 0; i < found.size(); ++i)
+        CHECK(found[i] == expected[i]);
+
+    tp::DoublerEngine d;   // the engine counts the same picks when they reach the output
+    d.prepare(fs, 64, 1);
+    d.setParams(studioParams());
+    run(d, x, 64);
+    CHECK(d.pickCount() == static_cast<int64_t>(expected.size()));
+}
+
+TEST_CASE("Doubler Studio: takes land early and late around the grid, the original too")
+{
+    tp::DoublerEngine d;
+    d.prepare(fs, 32, 1);
+    auto p = studioParams();
+    p.takes = 4;
+    d.setParams(p);
+
+    const auto in = studioPart(6.0);
+    const double limit = p.timingMs * 1e-3 * fs + 5e-3 * fs + 32;   // spread + band + one block of drift
+    double lo[4] = { 1e9, 1e9, 1e9, 1e9 }, hi[4] = { -1e9, -1e9, -1e9, -1e9 };
+    for (size_t start = 0; start < in.size(); start += 32)
+    {
+        const float* i = in.data() + start;
+        float l[32], r[32];
+        float* o[] = { l, r };
+        d.process(&i, o, 32);
+        for (int t = 0; t < 4; ++t)
+        {
+            lo[t] = std::min(lo[t], d.takeLate(t));
+            hi[t] = std::max(hi[t], d.takeLate(t));
+        }
+    }
+    for (int t = 0; t < 4; ++t)
+    {
+        std::printf("  take %d: %+.1f ... %+.1f ms against the grid\n", t + 1, 1000.0 * lo[t] / fs, 1000.0 * hi[t] / fs);
+        CHECK(lo[t] < -1e-3 * fs);   // more than 1 ms early at some point
+        CHECK(hi[t] > 1e-3 * fs);    // and more than 1 ms late
+        CHECK(lo[t] >= -limit);
+        CHECK(hi[t] <= limit);
+    }
+}
+
+TEST_CASE("Doubler Studio: output power equals the input's, same output at any block size")
+{
+    const auto takes = GENERATE(2, 3, 4);
+    const auto in = studioPart(4.0);
+    auto p = studioParams();
+    p.takes = takes;
+
+    tp::DoublerEngine a, b;
+    a.prepare(fs, 64, 1);
+    b.prepare(fs, 512, 1);
+    a.setParams(p);
+    b.setParams(p);
+    const auto outA = run(a, in, 64);
+    const auto outB = run(b, in, 512);
+    REQUIRE(allFinite(outA.left));
+    REQUIRE(allFinite(outA.right));
+    CHECK(outA.left == outB.left);
+    CHECK(outA.right == outB.right);
+
+    const double db = 10.0 * std::log10((energy(outA.left) + energy(outA.right)) / (2.0 * energy(in)));
+    std::printf("  Studio %d takes: power %+.2f dB\n", takes, db);
     CHECK(std::abs(db) < 1.5);
 }

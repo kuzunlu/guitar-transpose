@@ -1,0 +1,50 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "ReverbDisplay.h"
+
+// The Reverb tab: a header row (on/off, style, freeze, gate, lock mix, which EQ to edit, view options), the display,
+// and every knob as a labelled slider in four columns.
+class ReverbPage final : public juce::Component
+{
+public:
+    explicit ReverbPage (TransposeProcessor& p);
+    ~ReverbPage() override;
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+
+private:
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
+    struct Row
+    {
+        juce::Label label;
+        juce::Slider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        juce::ComboBox combo;
+        std::unique_ptr<SliderAttachment> sliderAttachment;
+        std::unique_ptr<ComboAttachment> comboAttachment;
+        bool isCombo = false;
+    };
+
+    Row& addSlider (const juce::String& id, const juce::String& name, const juce::String& tip);
+    Row& addCombo (const juce::String& id, const juce::String& name, const juce::StringArray& items, const juce::String& tip);
+    juce::ToggleButton& addToggle (juce::ToggleButton& b, const juce::String& id, const juce::String& tip);
+    void updateStyleButtons();
+
+    TransposeProcessor& proc;
+    ReverbDisplay display;
+
+    juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, lockMix { "Lock Mix" }, viewOn { "View" },
+        piano { "Piano" };
+    std::array<juce::TextButton, 3> styleButtons;
+    juce::TextButton editDecay { "Decay EQ" }, editPost { "Post EQ" };
+    juce::ComboBox range, analyzer;
+    std::unique_ptr<juce::ParameterAttachment> analyzerAttachment;
+    std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;
+    std::unique_ptr<juce::ParameterAttachment> styleAttachment, viewAttachment;
+    std::vector<std::unique_ptr<Row>> rows;
+    juce::Rectangle<int> header;
+};

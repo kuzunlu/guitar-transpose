@@ -1,0 +1,245 @@
+#include "ReverbSection.h"
+
+namespace
+{
+constexpr double smoothingSeconds = 0.02;
+const juce::StringArray syncChoices { "Off", "1/4", "1/8", "1/16", "1/32" };
+constexpr double syncBeats[] = { 0.0, 1.0, 0.5, 0.25, 0.125 };
+constexpr float decayFreqs[] = { 100.0f, 250.0f, 600.0f, 1500.0f, 4000.0f, 10000.0f };
+constexpr float postFreqs[] = { 80.0f, 250.0f, 800.0f, 2500.0f, 6000.0f, 12000.0f };
+const juce::StringArray slopeChoices { "6", "12", "18", "24", "30", "36", "48", "72", "96" };
+constexpr int slopes[] = { 6, 12, 18, 24, 30, 36, 48, 72, 96 };
+
+using juce::AudioParameterFloat;
+using juce::NormalisableRange;
+
+std::unique_ptr<AudioParameterFloat> number (const juce::String& id, const juce::String& name, float lo, float hi, float def,
+                                             const juce::String& unit, float centre = 0.0f)
+{
+    const float step = unit == "Hz" ? 1.0f : unit.isEmpty() ? 0.01f : 0.1f;   // what the value box shows
+    NormalisableRange<float> range (lo, hi, step);
+    if (centre > lo && centre < hi)
+        range.setSkewForCentre (centre);
+    return std::make_unique<AudioParameterFloat> (juce::ParameterID { id, 3 }, name, range, def,
+                                                  juce::AudioParameterFloatAttributes().withLabel (unit));
+}
+
+std::unique_ptr<juce::AudioParameterChoice> choice (const juce::String& id, const juce::String& name, const juce::StringArray& items, int def)
+{
+    return std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 3 }, name, items, def);
+}
+
+std::unique_ptr<juce::AudioParameterBool> toggle (const juce::String& id, const juce::String& name, bool def, bool automatable = true)
+{
+    return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 3 }, name, def,
+                                                       juce::AudioParameterBoolAttributes().withAutomatable (automatable));
+}
+} // namespace
+
+juce::String ReverbSection::decayId (int band, const char* field)
+{
+    return "rvDk" + juce::String (band + 1) + field;
+}
+
+juce::String ReverbSection::postId (int band, const char* field)
+{
+    return "rvEq" + juce::String (band + 1) + field;
+}
+
+void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout)
+{
+    // IDs are saved in Ableton projects. Never rename them; add new ones instead.
+    layout.add (toggle ("reverbOn", "Reverb On", false),
+                choice ("rvStyle", "Reverb Style", { "Modern", "Vintage", "Plate" }, 0),
+                number ("rvSpace", "Reverb Space", 0.0f, 100.0f, 50.0f, "%"),
+                number ("rvDecay", "Reverb Decay Rate", 25.0f, 400.0f, 100.0f, "%", 100.0f),
+                number ("rvPredelay", "Reverb Predelay", 0.0f, 500.0f, 0.0f, "ms", 60.0f),
+                choice ("rvPredelaySync", "Reverb Predelay Sync", syncChoices, 0),
+                number ("rvPredelayOffset", "Reverb Predelay Offset", 50.0f, 200.0f, 100.0f, "%", 100.0f),
+                number ("rvCharacter", "Reverb Character", 0.0f, 100.0f, 20.0f, "%"),
+                number ("rvThickness", "Reverb Thickness", 0.0f, 100.0f, 50.0f, "%"),
+                number ("rvDistance", "Reverb Distance", 0.0f, 100.0f, 30.0f, "%"),
+                number ("rvBrightness", "Reverb Brightness", 0.0f, 100.0f, 60.0f, "%"),
+                number ("rvWidth", "Reverb Stereo Width", 0.0f, 200.0f, 100.0f, "%", 100.0f),
+                number ("rvMix", "Reverb Mix", 0.0f, 100.0f, 25.0f, "%"),
+                toggle ("rvLockMix", "Reverb Lock Mix", false, false),
+                toggle ("rvView", "Reverb View", true, false),
+                choice ("rvAnalyzer", "Reverb Analyzer", { "Post", "Pre+Post", "Off" }, 0),
+                toggle ("rvFreeze", "Reverb Freeze", false),
+                number ("rvDucking", "Reverb Ducking", 0.0f, 100.0f, 0.0f, "%"),
+                toggle ("rvGate", "Reverb Auto Gate", false),
+                number ("rvGateHold", "Reverb Gate Hold", 10.0f, 2000.0f, 300.0f, "ms", 300.0f),
+                choice ("rvGateSync", "Reverb Gate Sync", syncChoices, 0),
+                number ("rvInput", "Reverb Input Level", -24.0f, 24.0f, 0.0f, "dB"),
+                number ("rvInputPan", "Reverb Input Pan", -100.0f, 100.0f, 0.0f, "%"),
+                number ("rvOutput", "Reverb Output Level", -24.0f, 24.0f, 0.0f, "dB"),
+                number ("rvOutputPan", "Reverb Output Pan", -100.0f, 100.0f, 0.0f, "%"));
+
+    for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
+    {
+        const juce::String n = "Reverb Decay EQ " + juce::String (b + 1) + " ";
+        layout.add (toggle (decayId (b, "On"), n + "On", false),
+                    choice (decayId (b, "Type"), n + "Type", { "Bell", "Low Shelf", "High Shelf", "Notch" }, b == 0 ? 1 : b == 5 ? 2 : 0),
+                    number (decayId (b, "Freq"), n + "Frequency", 20.0f, 20000.0f, decayFreqs[b], "Hz", 1000.0f),
+                    number (decayId (b, "Factor"), n + "Decay", 25.0f, 400.0f, 100.0f, "%", 100.0f),
+                    number (decayId (b, "Q"), n + "Q", 0.1f, 10.0f, 1.0f, "", 1.0f));
+    }
+    for (int b = 0; b < tp::ReverbParams::postBands; ++b)
+    {
+        const juce::String n = "Reverb Post EQ " + juce::String (b + 1) + " ";
+        layout.add (toggle (postId (b, "On"), n + "On", false),
+                    choice (postId (b, "Type"), n + "Type", { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut" }, b == 0 ? 3 : b == 5 ? 4 : 0),
+                    number (postId (b, "Freq"), n + "Frequency", 20.0f, 20000.0f, postFreqs[b], "Hz", 1000.0f),
+                    number (postId (b, "Gain"), n + "Gain", -30.0f, 30.0f, 0.0f, "dB"),
+                    number (postId (b, "Q"), n + "Q", 0.1f, 10.0f, 0.7071f, "", 1.0f),
+                    choice (postId (b, "Slope"), n + "Slope", slopeChoices, 1),
+                    choice (postId (b, "Place"), n + "Placement", { "Stereo", "Left", "Right", "Mid", "Side" }, 0));
+    }
+}
+
+ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s)
+{
+    auto get = [this] (const juce::String& id) { return state.getRawParameterValue (id); };
+    on = get ("reverbOn");
+    style = get ("rvStyle");
+    space = get ("rvSpace");
+    decay = get ("rvDecay");
+    predelay = get ("rvPredelay");
+    predelaySync = get ("rvPredelaySync");
+    predelayOffset = get ("rvPredelayOffset");
+    character = get ("rvCharacter");
+    thickness = get ("rvThickness");
+    distance = get ("rvDistance");
+    brightness = get ("rvBrightness");
+    width = get ("rvWidth");
+    mix = get ("rvMix");
+    freeze = get ("rvFreeze");
+    ducking = get ("rvDucking");
+    gate = get ("rvGate");
+    gateHold = get ("rvGateHold");
+    gateSync = get ("rvGateSync");
+    inputDb = get ("rvInput");
+    inputPan = get ("rvInputPan");
+    outputDb = get ("rvOutput");
+    outputPan = get ("rvOutputPan");
+    for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
+        decayBands[(size_t) b] = { get (decayId (b, "On")), get (decayId (b, "Type")), get (decayId (b, "Freq")),
+                                   get (decayId (b, "Factor")), get (decayId (b, "Q")) };
+    for (int b = 0; b < tp::ReverbParams::postBands; ++b)
+        postBands[(size_t) b] = { get (postId (b, "On")), get (postId (b, "Type")), get (postId (b, "Freq")), get (postId (b, "Gain")),
+                                  get (postId (b, "Q")), get (postId (b, "Slope")), get (postId (b, "Place")) };
+}
+
+void ReverbSection::prepare (double sampleRate, int maxBlockSize)
+{
+    engine.prepare (sampleRate, maxBlockSize);
+    wet.setSize (2, maxBlockSize, false, false, true);
+    amount.reset (sampleRate, smoothingSeconds);
+    amount.setCurrentAndTargetValue (0.0f);
+    running = false;
+    viewSampleRate = sampleRate;
+}
+
+void ReverbSection::reset()
+{
+    engine.reset();
+}
+
+tp::ReverbParams ReverbSection::currentParams (double bpm) const
+{
+    const double beatMs = 60000.0 / (bpm > 0.0 ? bpm : 120.0);
+    auto synced = [beatMs] (std::atomic<float>* sync, double ms, double scale)
+    {
+        const int i = juce::jlimit (0, 4, (int) sync->load());
+        return i == 0 ? ms : syncBeats[i] * beatMs * scale;
+    };
+
+    tp::ReverbParams p;
+    p.style = (int) style->load();
+    p.space = space->load() / 100.0f;
+    p.decayRate = decay->load() / 100.0f;
+    p.predelayMs = (float) juce::jlimit (0.0, 500.0, synced (predelaySync, predelay->load(), predelayOffset->load() / 100.0));
+    p.character = character->load() / 100.0f;
+    p.thickness = thickness->load() / 100.0f;
+    p.distance = distance->load() / 100.0f;
+    p.brightness = brightness->load() / 100.0f;
+    p.width = width->load() / 100.0f;
+    p.mix = mix->load() / 100.0f;
+    p.freeze = freeze->load() > 0.5f;
+    p.ducking = ducking->load() / 100.0f;
+    p.gate = gate->load() > 0.5f;
+    p.gateHoldMs = (float) synced (gateSync, gateHold->load(), 1.0);
+    p.inputDb = inputDb->load();
+    p.inputPan = inputPan->load() / 100.0f;
+    p.outputDb = outputDb->load();
+    p.outputPan = outputPan->load() / 100.0f;
+    for (size_t b = 0; b < decayBands.size(); ++b)
+    {
+        const auto& d = decayBands[b];
+        p.decayEq[b] = { d.on->load() > 0.5f, (int) d.type->load(), d.freq->load(), d.factor->load() / 100.0f, d.q->load() };
+    }
+    for (size_t b = 0; b < postBands.size(); ++b)
+    {
+        const auto& e = postBands[b];
+        p.postEq[b] = { e.on->load() > 0.5f, (int) e.type->load(), e.freq->load(), e.gain->load(), e.q->load(),
+                        slopes[juce::jlimit (0, 8, (int) e.slope->load())], (int) e.place->load() };
+    }
+    return p;
+}
+
+void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm)
+{
+    lastBpm = bpm > 0.0 ? bpm : 120.0;
+    const bool wantOn = isOn();
+    amount.setTargetValue (wantOn ? 1.0f : 0.0f);
+    if (! running)
+    {
+        if (! wantOn)
+            return;   // off: no CPU at all
+        engine.reset();   // on again: an empty room
+        running = true;
+    }
+
+    if (wet.getNumSamples() < numSamples)
+        wet.setSize (2, numSamples, false, false, true); // only if the host breaks its promise
+
+    engine.setParams (currentParams (bpm));
+    engine.process (buffer.getArrayOfReadPointers(), wet.getArrayOfWritePointers(), numSamples);
+
+    const bool view = viewWanted.load();
+    float mono[512], pre[512];
+    int filled = 0;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float a = amount.getNextValue();
+        if (view)
+            pre[filled] = 0.5f * (buffer.getSample (0, i) + buffer.getSample (1, i));
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const float in = buffer.getSample (ch, i);
+            buffer.setSample (ch, i, a * wet.getSample (ch, i) + (1.0f - a) * in);
+        }
+        if (view)
+        {
+            mono[filled] = 0.5f * (buffer.getSample (0, i) + buffer.getSample (1, i));
+            if (++filled == 512 || i == numSamples - 1)
+            {
+                const auto scope = viewFifo.write (filled);   // a full FIFO drops samples: nobody is reading
+                for (int k = 0; k < scope.blockSize1; ++k)
+                {
+                    viewSamples[(size_t) (scope.startIndex1 + k)] = mono[k];
+                    viewInput[(size_t) (scope.startIndex1 + k)] = pre[k];
+                }
+                for (int k = 0; k < scope.blockSize2; ++k)
+                {
+                    viewSamples[(size_t) (scope.startIndex2 + k)] = mono[scope.blockSize1 + k];
+                    viewInput[(size_t) (scope.startIndex2 + k)] = pre[scope.blockSize1 + k];
+                }
+                filled = 0;
+            }
+        }
+    }
+
+    if (! wantOn && ! amount.isSmoothing())
+        running = false;   // faded out: stop running next block
+}

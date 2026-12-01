@@ -981,13 +981,20 @@ No lean: the original is late as often as the copies, so no side is always first
    **Live part done 2026-12-01:** `core/include/tp/DoublerEngine.h`, `core/src/DoublerEngine.cpp`, tests in
    `tests/DoublerEngineTests.cpp` (original = input delayed by exactly 12 with spread 0, same output at any block
    size that is a multiple of 32, timing stays in range, power within 0.7 dB).
+   **Studio part done 2026-12-01:** `core/src/DoublerStudio.*` (streaming `find_picks` and `phase_drift_notes`) and
+   `StudioTake` inside `DoublerEngine`. Latency 705 ms at 48 kHz (pick finder 604 ms, grid 50 ms, attack guard 8.7 ms,
+   one 2048 frame). Tests: the pick finder finds exactly the picks of the Python `find_picks` on the same signal;
+   with no spread every take is the input delayed by exactly the latency (the copy through the drift STFT: 2e-7).
    The double is the main feature; the quad is marked "beta" (user, 2026-12-01).
 3. Plugin: rename identity, parameters, sections, latency = transpose latency + x.
    **Done 2026-12-01 (Live doubler only, generic UI):** "Guitar Tools" by "Kursat", `Kuzu` / `GtTl`,
    `com.kursat.guitartools`. New parameters `transposeOn`, `doubler`, `takes`, `timing`, `timingJitter`, `timingDrift`,
    `pitch`, `pitchJitter`, `wander`, `levelSpread`, `toneSpread`, `decorr`, `width`, `copies`, `seed`. pluginval passes.
-4. UI in the Guitar Lab look, with Stage + Takes view.
+4. UI in the Guitar Lab look, with Stage + Takes view. **Done 2026-12-01:** `plugin/PluginEditor.*`, `plugin/DoublerView.*`,
+   `plugin/Theme.h` (copied from Guitar Lab). Pictures: `tools/screenshots` (CMake option `TP_SCREENSHOTS`).
 5. Installer + local release script + README/manual, v0.1.0. Ask before tag and push.
+   **Done 2026-12-01:** `installer/GuitarTools.iss`, `scripts/make-release.ps1`, `THIRD_PARTY_NOTICES.txt`. The user asked
+   for the v0.1.0 release (2026-12-01). The Studio doubler was ported afterwards (user: "continue developing") and ships in it.
    The installer ships a third-party notices file (MIT: Signalsmith Stretch, Signalsmith Linear, VST3 SDK). JUCE is used under Starter.
 
 ### 16.5 Open
@@ -1101,3 +1108,69 @@ track: duplicate the DI track 2–4 times, set the plugin to Take 1 … Take 4 (
   pitch instead. Real DI recordings not tested yet (the synthetic guitar has no string noise, so play-again and
   bend may sound closer than they will on a real guitar).
 
+
+## 17. Reverb section (user request 2026-12-01)  **[BUILT 2026-12-01 — waiting for the user to listen]**
+
+User: "a reverb section identical to FabFilter Pro-R 2 in terms of features". Same features, our own sound and look:
+FabFilter's room models are not public, so the algorithms are our own design, tuned by ear. No copying of their
+interface, names or presets. Feature list from the Pro-R 2 online help (https://www.fabfilter.com/help/pro-r).
+
+### 17.1 User answers (2026-12-01)
+- The v0.1.0 release waits for the reverb.
+- Order: Transpose -> Doubler -> Reverb (every take shares one room).
+- All extras in: IR import, Undo/Redo + A/B, preset browser, MIDI Learn.
+- Not included: surround / Dolby Atmos (the plugin is stereo VST3 for Ableton).
+
+### 17.2 Features
+| Group | Controls |
+|---|---|
+| Style | Modern (natural rooms), Vintage (early digital reverbs, shimmer in big spaces), Plate (fast build-up, metallic) |
+| Main | Space (one knob: room model + decay, 200 ms ambience ... 10 s cathedral), Decay Rate (25-400 % of Space's decay), Predelay (0-500 ms, or tempo sync 1/4-1/32 with offset 50-200 %), Character (0 % clean, modulation up to chorus-like at 100 %), Thickness (density + saturation), Distance (near: bright early reflections; far: slow build-up, diffuse), Brightness (high-frequency absorption), Stereo Width (0 % mono, 50 % most cross-feed, 100 % independent channels, above 100 % extra side), Mix + Lock Mix |
+| Dynamics | Ducking (wet quieter while the input plays), Auto Gate (cuts the tail; hold time, tempo sync, automatic threshold), Freeze (endless tail; also hold-to-freeze) |
+| Decay Rate EQ | 6 bands: bell, low/high shelf, notch. Sets the decay time per frequency (multiplier of the main decay) |
+| Post EQ | 6 bands: low/high cut up to 96 dB/oct, low/high shelf, bell. Per band: stereo, left, right, mid or side. Gain compensated |
+| Display | Real-time spectrum (reverb+post / pre+post / off), decay-per-frequency curve, both EQ curves with draggable dots, piano scale with note snapping |
+| In/out | Input level/pan, output level/pan, soft bypass of the section |
+| Extras | IR import (WAV/AIFF impulse response -> measured decay per band, tone, predelay, early energy -> sets the controls; style Modern), Undo/Redo, A/B + Copy, preset browser (tags, favourites, search), MIDI Learn |
+
+### 17.3 Method
+Built directly in C++ (`tp_core`), not in Python first: a reverb is a feedback network that runs sample by sample,
+which is far too slow in Python to tune. Checked by tests that measure the impulse response (decay time per octave
+band by backward integration, against the target curve; stereo correlation; stability with Freeze; echo density),
+and by ear in Ableton.
+
+### 17.4 Engine (start design)
+- Predelay -> early reflections (multi-tap, shaped by Space and Distance) -> late reverb -> Post EQ -> width -> mix.
+- Late reverb, Modern: feedback delay network (16 lines, orthogonal mixing). Delay lengths from Space (room size);
+  modulation of some lines from Character; input diffusion and in-loop soft saturation from Thickness.
+- Decay per frequency: each line has a 10-band octave graphic EQ in its loop whose gains come from the target decay
+  curve T60(f) = Space decay x Decay Rate x Decay Rate EQ(f) x Brightness tilt (gain per pass = -60 dB x line delay / T60).
+  Band gains solved with a precomputed least-squares interaction matrix, at control rate.
+- Vintage: a figure-eight allpass loop network with modulated delays and a band-limited, slightly grainy tank.
+  Plate: dense allpass dispersion, fast build-up, bright metallic modes. Same controls drive all three.
+
+### 17.4a Chain, CPU and views (user, 2026-12-01)
+- Chain: Transpose -> Doubler -> Delay <-> Reverb; a switch swaps Delay and Reverb.
+- Every section has an On switch. A section that is off and has faded out is not processed at all (no CPU). The
+  reported latency stays the same, so the track never moves in time.
+- Every section has a "what is happening" view (Reverb: live spectrum, decay-per-frequency curve, EQ curves;
+  Delay: taps, filter curve, modulation). Light: the audio thread sends small summaries, drawn at about 30 Hz.
+  Each view can be switched off; then the audio side stops measuring for it.
+- Order of work: the Reverb is finished completely before the Delay starts.
+
+### 17.5 Order of work
+1. Engine core, Modern style, main controls, Decay Rate EQ, Freeze. Tests on measured decay.
+2. Vintage and Plate styles.
+3. Post EQ, Ducking, Auto Gate, predelay sync, Lock Mix, input/output level and pan.
+4. UI: a Reverb page (the window gets tabs or grows), EQ display with dots, spectrum, piano scale.
+5. Undo/Redo + A/B, preset browser, MIDI Learn.
+6. IR import.
+7. Then the v0.1.0 release (installer and script are ready).
+
+**Status 2026-12-01: steps 1-6 built.** Engine `core/src/ReverbEngine.cpp` (+ `Biquad.h`), tests `tests/ReverbEngineTests.cpp`
+(decay per octave within ~10 % of the target in all three styles, Decay EQ, Brightness, Freeze, Width, Post EQ slopes
+6-96 dB/oct, side-only EQ leaves the mid untouched to -128 dB, level compensation, ducking, gate, in/out). Plugin:
+`ReverbSection` (parameters, on/off without CPU), `ReverbDisplay` + `ReverbPage` (Reverb tab), `History` (Undo/Redo,
+A/B), `Presets` (+ factory presets, written on first use), `MidiLearn`, `IrImport` (round trip on our own IR: decay
+per octave within ~10 %, 500 Hz +18 %; a sine sweep is refused), `Toolbar` (header), analyzer Post / Pre+Post / Off.
+User (2026-12-01): release v0.1.0 now with the Reverb; the Delay (17.4a) follows in a later version.

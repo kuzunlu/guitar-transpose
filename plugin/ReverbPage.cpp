@@ -1,0 +1,243 @@
+#include "ReverbPage.h"
+
+#include "Theme.h"
+
+using namespace gt;
+
+namespace
+{
+constexpr int rowHeight = 32;
+const juce::StringArray syncItems { "Off", "1/4", "1/8", "1/16", "1/32" };
+} // namespace
+
+ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p)
+{
+    auto& state = proc.state();
+
+    addToggle (reverbOn, "reverbOn", "Reverb on/off\nThe reverb comes after the Doubler (every take shares one room). "
+                                     "When it is off it uses no CPU; switched on again it starts with an empty room.");
+    addToggle (freeze, "rvFreeze", "Freeze\nHolds the reverb tail forever and lets no new sound in. Character, Brightness, "
+                                   "Ducking and Auto Gate still work.");
+    addToggle (gate, "rvGate", "Auto Gate\nCuts the reverb after the playing stops, after the Gate Hold time. "
+                               "It finds its threshold by itself. Good on drums and tight rhythm parts.");
+    addToggle (lockMix, "rvLockMix", "Lock Mix\nKeeps the Mix where it is when you load a preset.");
+
+    const char* styleNames[] = { "Modern", "Vintage", "Plate" };
+    const char* styleTips[] = { "Modern\nNatural, realistic rooms and halls, from a small ambience to a cathedral.",
+                                "Vintage\nThe sound of the early digital reverbs: always moving a little, strongest in big spaces "
+                                "and long decays.",
+                                "Plate\nA vintage plate: fast and dense from the first moment, bright and slightly metallic." };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& b = styleButtons[(size_t) i];
+        b.setButtonText (styleNames[i]);
+        b.setTooltip (styleTips[i]);
+        b.setClickingTogglesState (false);
+        b.onClick = [this, i] { styleAttachment->setValueAsCompleteGesture ((float) i); };
+        addAndMakeVisible (b);
+    }
+    styleAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvStyle"), [this] (float) { updateStyleButtons(); });
+    styleAttachment->sendInitialUpdate();
+
+    editDecay.setTooltip ("Edit the Decay Rate EQ\nDouble-click in the view adds a blue band: it makes the reverb ring longer "
+                          "(up) or shorter (down) around a frequency.");
+    editPost.setTooltip ("Edit the Post EQ\nDouble-click in the view adds a yellow band: it shapes the tone of the reverb. "
+                         "Double-click near the left or right edge for a low or high cut.");
+    for (auto* b : { &editDecay, &editPost })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (17);
+        addAndMakeVisible (b);
+    }
+    editDecay.setToggleState (true, juce::dontSendNotification);
+    editDecay.onClick = [this] { display.setEditingPost (false); updateStyleButtons(); };
+    editPost.onClick = [this] { display.setEditingPost (true); updateStyleButtons(); };
+
+    range.addItemList ({ "+-9 dB", "+-18 dB", "+-30 dB" }, 1);
+    range.setSelectedId (2, juce::dontSendNotification);
+    range.setTooltip ("Post EQ scale\nThe range of the dB scale on the right of the view.");
+    range.onChange = [this] { display.setGainRange (range.getSelectedId() == 1 ? 9.0f : range.getSelectedId() == 3 ? 30.0f : 18.0f); };
+    addAndMakeVisible (range);
+
+    piano.setTooltip ("Piano\nShows a piano under the view. While it shows, bands you drag snap to notes.");
+    piano.onClick = [this] { display.setPiano (piano.getToggleState()); resized(); };
+    addAndMakeVisible (piano);
+
+    viewOn.setTooltip ("View on/off\nThe live picture of the reverb. Off: nothing is drawn or measured, so it uses no CPU.");
+    viewAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvView"),
+                                                                  [this] (float v)
+                                                                  {
+                                                                      viewOn.setToggleState (v > 0.5f, juce::dontSendNotification);
+                                                                      display.setViewOn (v > 0.5f);
+                                                                  });
+    viewOn.onClick = [this] { viewAttachment->setValueAsCompleteGesture (viewOn.getToggleState() ? 1.0f : 0.0f); };
+    viewAttachment->sendInitialUpdate();
+    addAndMakeVisible (viewOn);
+
+    addAndMakeVisible (display);
+
+    // the analyzer mode sits in the view's top-right corner
+    analyzer.addItemList ({ "Analyzer: Post", "Analyzer: Pre+Post", "Analyzer: Off" }, 1);
+    analyzer.setTooltip ("Analyzer\nPost: the spectrum of the sound coming out. Pre+Post: also the sound going in (dim), so you "
+                         "see what the reverb adds. Off: no spectrum (the curves stay).");
+    analyzerAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvAnalyzer"),
+                                                                      [this] (float v)
+                                                                      {
+                                                                          analyzer.setSelectedId ((int) v + 1, juce::dontSendNotification);
+                                                                          display.setAnalyzer ((int) v);
+                                                                      });
+    analyzer.onChange = [this] { analyzerAttachment->setValueAsCompleteGesture ((float) (analyzer.getSelectedId() - 1)); };
+    analyzerAttachment->sendInitialUpdate();
+    addAndMakeVisible (analyzer);
+
+    // four columns, five rows each
+    addSlider ("rvSpace", "Space", "Space\nThe size of the room and how long it rings, together: from a small ambience "
+                                   "(0.2 s) to a cathedral (10 s). The view shows the decay time it gives.");
+    addSlider ("rvDecay", "Decay", "Decay Rate\nMakes the reverb ring shorter or longer than Space sets: 25 % ... 400 %.");
+    addSlider ("rvPredelay", "Predelay", "Predelay\nThe gap before the reverb starts. A little keeps the guitar clear in front.");
+    addCombo ("rvPredelaySync", "Pre sync", syncItems, "Predelay sync\nLocks the predelay to the song tempo. Off = the Predelay time in ms.");
+    addSlider ("rvPredelayOffset", "Pre offset", "Predelay offset\nScales the synced predelay: 150 % = dotted, 67 % = triplet.");
+
+    addSlider ("rvCharacter", "Character", "Character\n0 %: clean and still. 50 %: some movement, stronger early reflections. "
+                                           "100 %: lush, chorus-like.");
+    addSlider ("rvThickness", "Thickness", "Thickness\nLow: airy and sparse. High: dense, with a little saturation.");
+    addSlider ("rvDistance", "Distance", "Distance\nHow far the guitar is from you in the room. Close: clear early reflections. "
+                                         "Far: a slow build-up and a softer tail.");
+    addSlider ("rvBrightness", "Brightness", "Brightness\nHow fast the highs die out. Low: dark and warm. High: bright and open.");
+    addSlider ("rvWidth", "Width", "Stereo Width\n0 %: mono. 50 %: both sides hear both inputs. 100 %: left and right stay apart. "
+                                   "Above 100 %: extra wide.");
+
+    addSlider ("rvMix", "Mix", "Mix\nHow much reverb against the dry guitar. 100 % when the plugin sits on a send track.");
+    addSlider ("rvDucking", "Ducking", "Ducking\nThe reverb gets quieter while you play and blooms in the gaps, so fast parts "
+                                       "stay clear. Up to 24 dB.");
+    addSlider ("rvGateHold", "Gate hold", "Gate hold\nHow long the Auto Gate stays open after the playing stops.");
+    addCombo ("rvGateSync", "Gate sync", syncItems, "Gate sync\nLocks the gate hold time to the song tempo. Off = Gate hold in ms.");
+    rows.push_back (nullptr);   // empty spot
+
+    addSlider ("rvInput", "Input", "Input level\nThe level going into the reverb section.");
+    addSlider ("rvInputPan", "Input pan", "Input pan\nLeft/right balance going into the reverb section.");
+    addSlider ("rvOutput", "Output", "Output level\nThe level coming out of the reverb section.");
+    addSlider ("rvOutputPan", "Output pan", "Output pan\nLeft/right balance coming out of the reverb section.");
+    rows.push_back (nullptr);
+
+    updateStyleButtons();
+}
+
+ReverbPage::~ReverbPage() = default;
+
+ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
+{
+    auto& row = *rows.emplace_back (std::make_unique<Row>());
+    row.label.setText (name, juce::dontSendNotification);
+    row.label.setColour (juce::Label::textColourId, theme::textDim);
+    row.label.setTooltip (tip);
+    row.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 22);
+    row.slider.setTooltip (tip);
+    row.sliderAttachment = std::make_unique<SliderAttachment> (proc.state(), id, row.slider);
+    addAndMakeVisible (row.label);
+    addAndMakeVisible (row.slider);
+    return row;
+}
+
+ReverbPage::Row& ReverbPage::addCombo (const juce::String& id, const juce::String& name, const juce::StringArray& items, const juce::String& tip)
+{
+    auto& row = *rows.emplace_back (std::make_unique<Row>());
+    row.isCombo = true;
+    row.label.setText (name, juce::dontSendNotification);
+    row.label.setColour (juce::Label::textColourId, theme::textDim);
+    row.label.setTooltip (tip);
+    row.combo.addItemList (items, 1);
+    row.combo.setTooltip (tip);
+    row.comboAttachment = std::make_unique<ComboAttachment> (proc.state(), id, row.combo);
+    addAndMakeVisible (row.label);
+    addAndMakeVisible (row.combo);
+    return row;
+}
+
+juce::ToggleButton& ReverbPage::addToggle (juce::ToggleButton& b, const juce::String& id, const juce::String& tip)
+{
+    b.setTooltip (tip);
+    buttonAttachments.push_back (std::make_unique<ButtonAttachment> (proc.state(), id, b));
+    addAndMakeVisible (b);
+    return b;
+}
+
+void ReverbPage::updateStyleButtons()
+{
+    const int style = (int) proc.state().getRawParameterValue ("rvStyle")->load();
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& b = styleButtons[(size_t) i];
+        if (i == style)
+            theme::primary (b);
+        else
+        {
+            b.setColour (juce::TextButton::buttonColourId, theme::panelLight);
+            b.setColour (juce::TextButton::textColourOffId, theme::text);
+        }
+    }
+    for (auto* b : { &editDecay, &editPost })
+    {
+        const bool on = b->getToggleState();
+        const auto colour = b == &editDecay ? juce::Colour (0xff4aa3ff) : theme::accent;
+        b->setColour (juce::TextButton::buttonColourId, on ? colour.withAlpha (0.85f) : theme::panelLight);
+        b->setColour (juce::TextButton::buttonOnColourId, colour.withAlpha (0.85f));
+        b->setColour (juce::TextButton::textColourOnId, theme::onAccent);
+        b->setColour (juce::TextButton::textColourOffId, theme::text);
+    }
+    repaint();
+}
+
+void ReverbPage::paint (juce::Graphics& g)
+{
+    g.setColour (theme::panel);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+}
+
+void ReverbPage::resized()
+{
+    auto r = getLocalBounds().reduced (14, 10);
+
+    header = r.removeFromTop (30);
+    auto h = header;   // left: on, style, switches; right: EQ choice and view options (about 1000 px in all)
+    reverbOn.setBounds (h.removeFromLeft (90));
+    h.removeFromLeft (8);
+    for (auto& b : styleButtons)
+    {
+        b.setBounds (h.removeFromLeft (72).reduced (0, 1));
+        h.removeFromLeft (4);
+    }
+    h.removeFromLeft (12);
+    freeze.setBounds (h.removeFromLeft (74));
+    gate.setBounds (h.removeFromLeft (96));
+    lockMix.setBounds (h.removeFromLeft (92));
+    viewOn.setBounds (h.removeFromRight (62));
+    piano.setBounds (h.removeFromRight (66));
+    range.setBounds (h.removeFromRight (84).reduced (0, 2));
+    h.removeFromRight (8);
+    editPost.setBounds (h.removeFromRight (80).reduced (0, 1));
+    h.removeFromRight (4);
+    editDecay.setBounds (h.removeFromRight (96).reduced (0, 1));
+
+    r.removeFromTop (8);
+    const auto controls = r.removeFromBottom (5 * rowHeight);
+    r.removeFromBottom (8);
+    display.setBounds (r);
+    analyzer.setBounds (r.getRight() - 196, r.getY() + 6, 150, 24);
+
+    const int columns = 4, perColumn = 5;
+    const int columnWidth = controls.getWidth() / columns;
+    for (int i = 0; i < (int) rows.size(); ++i)
+    {
+        if (rows[(size_t) i] == nullptr)
+            continue;
+        auto& row = *rows[(size_t) i];
+        auto cell = juce::Rectangle<int> (controls.getX() + (i / perColumn) * columnWidth, controls.getY() + (i % perColumn) * rowHeight,
+                                          columnWidth - 14, rowHeight);
+        row.label.setBounds (cell.removeFromLeft (78));
+        if (row.isCombo)
+            row.combo.setBounds (cell.removeFromLeft (110).reduced (0, 4));
+        else
+            row.slider.setBounds (cell.reduced (0, 4));
+    }
+}

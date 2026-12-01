@@ -6,6 +6,11 @@
 #include "tp/DoublerEngine.h"
 #include "tp/SignalsmithEngine.h"
 
+#include "History.h"
+#include "MidiLearn.h"
+#include "Presets.h"
+#include "ReverbSection.h"
+
 class TransposeProcessor final : public juce::AudioProcessor
 {
 public:
@@ -22,7 +27,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; } // MIDI Learn
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -36,6 +41,30 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState& state() { return params; }
+    ReverbSection& reverbSection() { return reverb; }
+    History& history() { return undoHistory; }
+    MidiLearn& midiLearn() { return midi; }
+    Presets& presets() { return presetStore; }
+
+    // What the doubler did in one audio block, for the Stage and Takes view.
+    // The audio thread writes frames; the editor reads them at 30 Hz. Old frames are dropped when nobody reads.
+    struct ViewFrame
+    {
+        int samples = 0;
+        bool pick = false;
+        std::array<float, tp::DoublerEngine::maxTakes> peak {}, lateMs {}, cents {};
+    };
+    juce::AbstractFifo viewFifo { 1024 };
+    std::array<ViewFrame, 1024> viewFrames;
+
+    // Mono safety of the doubler's output, smoothed over about 0.3 s.
+    std::atomic<float> correlation { 1.0f };   // -1 ... 1
+    std::atomic<float> monoSumDb { 0.0f };     // level of L+R against L and R apart: 0 = same signal, -3 = unrelated
+    std::atomic<bool> stereoTrack { true };
+    std::atomic<bool> doublerViewWanted { false };   // set by the doubler's view while it shows
+    std::atomic<double> viewSampleRate { 48000.0 };
+
 private:
     enum Mode { live = 0, studio = 1 };
 
@@ -46,6 +75,10 @@ private:
     void updateLatency();
 
     juce::AudioProcessorValueTreeState params;
+    ReverbSection reverb; // after params: it reads them
+    History undoHistory { params };
+    MidiLearn midi { params };
+    Presets presetStore { params };
     std::atomic<float>* transposeParam = nullptr;
     std::atomic<float>* fineParam = nullptr;
     std::atomic<float>* modeParam = nullptr;
@@ -85,6 +118,14 @@ private:
     tp::DelayLine doublerBypass;
     juce::AudioBuffer<float> doublerBuffer;
     juce::SmoothedValue<float> doublerAmount;
+
+    // A section that is off and faded out is not run at all (no CPU).
+    bool transposeRunning = false, doublerRunning = false;
+    int transposeWarmup = 0, doublerWarmup = 0; // samples until a restarted engine's output is real
+    int64_t lastPickCount = 0;
+    double sumLL = 0.0, sumRR = 0.0, sumLR = 0.0;
+
+    void pushViewFrame (const juce::AudioBuffer<float>& out, int numSamples);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransposeProcessor)
 };
