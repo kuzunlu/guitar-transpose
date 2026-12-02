@@ -56,6 +56,7 @@ public:
     static bool inSection (const juce::String& section, const juce::String& id);
 
     std::function<void()> onLoaded;   // the processor stores an undo step
+    juce::File folderOverride;        // the plugin tests: use this folder instead (never saved)
 
 private:
     void writeFactory() const;

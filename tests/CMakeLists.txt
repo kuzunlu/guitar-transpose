@@ -16,3 +16,39 @@ if(MSVC)
 endif()
 
 add_test(NAME tp_tests COMMAND tp_tests)
+
+# Tests of the whole plugin (processor, sections, presets, saved state), without a host or a window.
+set(PLUGIN_DIR ${CMAKE_SOURCE_DIR}/plugin)
+juce_add_console_app(tp_plugin_tests PRODUCT_NAME "tp_plugin_tests")
+target_sources(tp_plugin_tests PRIVATE
+    PluginTests.cpp
+    ${PLUGIN_DIR}/PluginProcessor.cpp
+    ${PLUGIN_DIR}/PluginEditor.cpp
+    ${PLUGIN_DIR}/DoublerView.cpp
+    ${PLUGIN_DIR}/ReverbSection.cpp
+    ${PLUGIN_DIR}/DelaySection.cpp
+    ${PLUGIN_DIR}/ReverbDisplay.cpp
+    ${PLUGIN_DIR}/ReverbPage.cpp
+    ${PLUGIN_DIR}/DelayPage.cpp
+    ${PLUGIN_DIR}/DelayEchoView.cpp
+    ${PLUGIN_DIR}/DelayFilterView.cpp
+    ${PLUGIN_DIR}/DelayModPanel.cpp
+    ${PLUGIN_DIR}/History.cpp
+    ${PLUGIN_DIR}/MidiLearn.cpp
+    ${PLUGIN_DIR}/Presets.cpp
+    ${PLUGIN_DIR}/IrImport.cpp
+    ${PLUGIN_DIR}/Toolbar.cpp)
+target_include_directories(tp_plugin_tests PRIVATE ${PLUGIN_DIR})
+target_compile_definitions(tp_plugin_tests PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_MODAL_LOOPS_PERMITTED=1
+    "JucePlugin_Name=\"Guitar Tools\""
+    "JucePlugin_VersionString=\"${PROJECT_VERSION}\"")
+target_link_libraries(tp_plugin_tests PRIVATE
+    tp_core
+    juce::juce_audio_utils
+    juce::juce_dsp
+    juce::juce_recommended_config_flags
+    Catch2::Catch2WithMain)
+add_test(NAME tp_plugin_tests COMMAND tp_plugin_tests)

@@ -37,6 +37,7 @@ public:
     };
     BandState bandState (bool post, int band) const;
     bool isOn() const { return on->load() > 0.5f; }
+    bool isRunning() const { return running; }   // audio thread (and tests): still processing (on, fading or trailing)
 
     // The view's spectrum: the section's mono output and input, only written while the view asks for them.
     static constexpr int viewSize = 16384;

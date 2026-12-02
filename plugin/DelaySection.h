@@ -42,6 +42,7 @@ public:
     // The settings as the engine gets them, without modulation (the view draws from these).
     tp::DelayParams currentParams (double bpm) const;
     bool isOn() const { return on.raw->load() > 0.5f; }
+    bool isRunning() const { return running; }   // audio thread (and tests): still processing (on, fading or trailing)
     bool filterBypassed (int band) const { return filters[(size_t) band].byp.raw->load() > 0.5f; }
 
     // ---- modulation

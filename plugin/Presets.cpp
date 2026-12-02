@@ -56,6 +56,8 @@ Presets::Presets (juce::AudioProcessorValueTreeState& s) : state (s), settings (
 
 juce::File Presets::folder() const
 {
+    if (folderOverride != juce::File())
+        return folderOverride;
     const juce::File chosen (settings.getValue ("presetFolder"));
     if (settings.getValue ("presetFolder").isNotEmpty() && chosen.isDirectory())
         return chosen;

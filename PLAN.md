@@ -1293,3 +1293,24 @@ User: "make the oversampling, 2, 4 and 8 should be included; other sample rates 
   every oversampling; delay and reverb output the same for block sizes 1, 7, 37, 256, 1000 and 4096; the reverb's
   decay in the 1 kHz octave within 10 % of 48 kHz at 44.1, 96 and 192 kHz in all six styles; LFO timing at every rate.
 
+### 18.6 Plugin tests (2026-12-02)
+`tests/PluginTests.cpp` (target tp_plugin_tests, run by scripts\test.bat and so by every release) runs the whole
+plugin without a host: pass-through when every section is off (bit-exact after the latency), the order switch,
+Trails for both sections (switched off and bypassed) and that a trailing section stops, the safety limiter on and off,
+the tail length, an XLFO moving the Reverb with the Delay off, saved state coming back exactly (with the modulation's
+steps, slots and names) and sounding the same, a 0.2.0 project opening, section presets (Lock Mix, the other section
+untouched), every factory preset, every section on at 44.1-192 kHz with uneven block sizes, block-size independence,
+a mono track, and silent tails not slowing down. Every test first puts all settings back to their defaults (a new
+instance loads the user's Default preset); preset files go to a temporary folder only.
+Found and fixed: with Trails on, a delay style with tape hiss never fell silent, so a switched-off delay hissed and
+used CPU for ever; now no new hiss is added once the section is switched off.
+More plugin tests (same file, 27 in all): MIDI notes open a MIDI-triggered envelope and close it; a CC and pitch bend
+drive the MIDI sources; a program change with bank select reaches the preset loader; MIDI Learn links the control
+touched last and the CC moves it; synced delay times follow the host's tempo (straight and dotted, 120 and 90 bpm);
+a synced XLFO follows the song position and the reverb's synced predelay the tempo; Undo, Redo and A/B bring back
+the modulation's data; IR import sets the reverb (decay within 15 %) and refuses a sine sweep; the host changing the
+sample rate mid-session (48 -> 96 -> 44.1 kHz) keeps the echo times. The window: open in a real (off-screen) window
+on every tab with the views and modulation live while audio runs on another thread; mouse events sent to it as from
+a real mouse add a tap with a double-click and drag it quieter, add a bell filter with a double-click, and drag
+XLFO 1's dot onto the Feedback slider (a slot appears). The tests clear the user's MIDI links in memory only.
+

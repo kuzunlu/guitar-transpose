@@ -830,7 +830,10 @@ void DelaySection::process (juce::AudioBuffer<float>& buffer, int numSamples, co
         std::fill (offsets.begin(), offsets.end(), 0.0f);
         if (routed)
             tp::mod::applySlots (sources, settings, slotList, (int) targetList.size(), offsets);
-        engine.setParams (build (bpm, offsets.data()));
+        auto params = build (bpm, offsets.data());
+        if (! wantOn)
+            params.noise = 0.0f;   // switched off: no new hiss, so a trailing tail can die away and the section stop
+        engine.setParams (params);
         const float* i2[] = { in[0] + start, in[1] + start };
         float* o2[] = { outp[0] + start, outp[1] + start };
         engine.process (i2, o2, len);
