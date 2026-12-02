@@ -1,7 +1,7 @@
 # Makes the files of a GitHub release on this computer (no GitHub Actions):
-#   build\release\Guitar-Tools-vX.Y.Z.zip        (VST3 folder + standalone app + third-party notices)
-#   build\release\Guitar-Tools-Setup-X.Y.Z.exe   (the installer, Inno Setup 6)
-#   build\release\notes.md                       (text for the release page)
+#   build\dist\Guitar-Tools-vX.Y.Z.zip        (VST3 folder + standalone app + third-party notices)
+#   build\dist\Guitar-Tools-Setup-X.Y.Z.exe   (the installer, Inno Setup 6)
+#   build\dist\notes.md                       (text for the release page)
 # Run it on a tagged commit with no uncommitted changes:
 #   git tag vX.Y.Z
 #   powershell -ExecutionPolicy Bypass -File scripts\make-release.ps1
@@ -36,7 +36,7 @@ if ($LASTEXITCODE -ne 0) { throw "Build or tests failed." }
 if ($LASTEXITCODE -ne 0) { throw "The installer build failed." }
 
 $built = "build\Release\plugin\TransposePlugin_artefacts\Release"
-$out = "build\release"
+$out = "build\dist"   # not build\release: Windows ignores case, and build\Release is the build itself
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force "$out\files" | Out-Null
 Copy-Item -Recurse "$built\VST3\Guitar Tools.vst3" "$out\files\"
