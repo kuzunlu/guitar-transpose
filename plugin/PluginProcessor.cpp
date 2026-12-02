@@ -13,7 +13,8 @@ TransposeProcessor::TransposeProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       params (*this, nullptr, "TransposeState", createParameters()),
-      reverb (params)
+      reverb (params),
+      delay (params)
 {
     transposeParam = params.getRawParameterValue ("transpose");
     fineParam = params.getRawParameterValue ("fine");
@@ -38,6 +39,9 @@ TransposeProcessor::TransposeProcessor()
     seedParam = params.getRawParameterValue ("seed");
     bypassValue = params.getRawParameterValue ("bypass");
     bypassParam = params.getParameter ("bypass");
+    orderParam = params.getRawParameterValue ("fxOrder");
+    limiterParam = params.getRawParameterValue ("safetyLimiter");
+    reverb.modulate = [this] (const std::atomic<float>* raw, float value) { return delay.applyModulation (raw, value); };
 
     presetStore.onLoaded = [this] { undoHistory.snapshot(); };
     midi.onProgramChange = [this] (int number)
@@ -90,8 +94,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
         std::make_unique<AudioParameterBool> (ParameterID { "dbView", 3 }, "Doubler View", true,
                                               AudioParameterBoolAttributes().withAutomatable (false)),
         std::make_unique<AudioParameterBool> (ParameterID { "bypass", 4 }, "Bypass", false),
+        std::make_unique<AudioParameterBool> (ParameterID { "safetyLimiter", 5 }, "Safety Limiter", true,
+                                              AudioParameterBoolAttributes().withAutomatable (false)),
     };
     ReverbSection::addParameters (layout);
+    DelaySection::addParameters (layout);
     return layout;
 }
 
@@ -153,6 +160,8 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sumLL = sumRR = sumLR = 0.0;
 
     reverb.prepare (sampleRate, samplesPerBlock);
+    delay.prepare (sampleRate, samplesPerBlock);
+    limiter.prepare (sampleRate);
     transposeRunning = doublerRunning = false;
 
     currentMode = static_cast<int> (modeParam->load());
@@ -167,6 +176,7 @@ void TransposeProcessor::releaseResources()
     doubler.reset();
     doublerBypass.reset();
     reverb.reset();
+    delay.reset();
 }
 
 void TransposeProcessor::updateLatency()
@@ -202,6 +212,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     for (auto ch = getTotalNumInputChannels(); ch < channels; ++ch)
         buffer.clear (ch, 0, numSamples);
+    peak (sectionLevels[levelTranspose].in, buffer, numSamples);
 
     // A mode change swaps engines and changes the latency. It may click; it is not a playing control.
     const int mode = static_cast<int> (modeParam->load());
@@ -262,6 +273,8 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     if (transposeRunning && ! transposeWanted && ! wetAmount.isSmoothing())
         transposeRunning = false;   // faded out: stop running
+    peak (sectionLevels[levelTranspose].out, buffer, numSamples);
+    peak (sectionLevels[levelDoubler].in, buffer, numSamples);
 
     // Doubler (PLAN 16), after the transpose section. It needs a stereo output; on a mono track it stays off.
     // Like Transpose it only runs while wanted, and fades in once its output is real.
@@ -287,6 +300,9 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (channels != 2)
     {
         doublerAmount.skip (numSamples);
+        peak (sectionLevels[levelDoubler].out, buffer, numSamples);
+        if (limiterParam->load() > 0.5f && ! bypassed)
+            limiterGain = juce::jmin (limiterGain.load(), limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (0), numSamples));
         updateMeter (buffer, numSamples);
         return;
     }
@@ -303,17 +319,82 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     }
     if (doublerRunning && ! doublerWanted && ! doublerAmount.isSmoothing())
         doublerRunning = false;   // faded out: stop running
+    peak (sectionLevels[levelDoubler].out, buffer, numSamples);
 
-    // Reverb (PLAN 17), after the doubler.
-    double bpm = 0.0;
+    // Delay (PLAN 18) and Reverb (PLAN 17), after the doubler, in the order the switch sets.
+    DelaySection::Transport transport;
     if (auto* head = getPlayHead())
         if (auto position = head->getPosition())
-            if (auto tempo = position->getBpm())
-                bpm = *tempo;
-    reverb.process (buffer, numSamples, bpm, bypassed);
+        {
+            transport.bpm = position->getBpm().orFallback (0.0);
+            transport.beats = position->getPpqPosition().orFallback (0.0);
+            transport.playing = position->getIsPlaying();
+        }
+    auto runDelay = [&]
+    {
+        peak (sectionLevels[levelDelay].in, buffer, numSamples);
+        delay.process (buffer, numSamples, transport, midiMessages, bypassed);
+        peak (sectionLevels[levelDelay].out, buffer, numSamples);
+    };
+    auto runReverb = [&]
+    {
+        peak (sectionLevels[levelReverb].in, buffer, numSamples);
+        reverb.process (buffer, numSamples, transport.bpm, bypassed);
+        peak (sectionLevels[levelReverb].out, buffer, numSamples);
+    };
+    if (orderParam->load() < 0.5f)
+    {
+        runDelay();
+        runReverb();
+    }
+    else
+    {
+        runReverb();
+        runDelay();
+    }
+
+    // last: nothing above -0.3 dBFS reaches the speakers (high feedback, self-oscillating filters)
+    if (limiterParam->load() > 0.5f && ! bypassed)
+        limiterGain = juce::jmin (limiterGain.load(), limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples));
 
     pushViewFrame (buffer, numSamples);
     updateMeter (buffer, numSamples);
+}
+
+void TransposeProcessor::peak (std::atomic<float>& to, const juce::AudioBuffer<float>& b, int numSamples)
+{
+    float m = 0.0f;
+    for (int ch = 0; ch < b.getNumChannels() && ch < 2; ++ch)
+        m = juce::jmax (m, b.getMagnitude (ch, 0, numSamples));
+    if (m > to.load())
+        to = m;
+}
+
+// How long the plugin keeps sounding after the input stops: hosts use it when they render or stop a silent track.
+double TransposeProcessor::getTailLengthSeconds() const
+{
+    constexpr double longest = 60.0;   // freeze and feedback of 100 % or more ring forever: report a minute
+    double tail = 0.0;
+    if (reverb.isOn())
+    {
+        const auto p = reverb.currentParams (reverb.lastBpm.load());
+        if (p.freeze)
+            return longest;
+        double decay = 0.0;
+        for (double f : { 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0 })
+            decay = juce::jmax (decay, tp::ReverbEngine::targetDecay (p, f));
+        tail += decay + p.predelayMs / 1000.0;
+    }
+    if (delay.isOn())
+    {
+        const auto p = delay.currentParams (delay.lastBpm.load());
+        if (p.freeze || p.feedback >= 0.999f)
+            return longest;
+        const double time = juce::jmax (p.timeMs, p.time2Ms) / 1000.0 * 1.34;   // groove can stretch a time by a third
+        const double repeats = p.feedback > 0.001f ? std::log (0.001) / std::log ((double) p.feedback) : 0.0;   // to -60 dB
+        tail += time * (repeats + 1.0);
+    }
+    return juce::jmin (tail, longest);
 }
 
 void TransposeProcessor::updateMeter (const juce::AudioBuffer<float>& out, int numSamples)

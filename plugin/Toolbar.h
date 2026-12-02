@@ -87,4 +87,5 @@ private:
     TransposeProcessor& proc;
     std::array<float, 2> level { -90.0f, -90.0f }, hold { -90.0f, -90.0f };
     std::array<int, 2> holdFrames {};
+    int limitFrames = 0;
 };

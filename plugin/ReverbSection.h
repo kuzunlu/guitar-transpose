@@ -26,8 +26,11 @@ public:
     void process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm, bool bypassed = false);
 
     // The current settings, as the engine gets them (the view draws its curves from these). A bypassed band is
-    // not enabled here.
-    tp::ReverbParams currentParams (double bpm) const;
+    // not enabled here. modulated: with the Delay tab's modulation (the audio thread only).
+    tp::ReverbParams currentParams (double bpm, bool modulated = false) const;
+
+    // Set by the processor: moves a control's value by the modulation (its raw value pointer identifies it).
+    std::function<float (const std::atomic<float>*, float)> modulate;
     struct BandState
     {
         bool on, bypassed;   // on: the band exists (it has a dot); bypassed: it is kept but does nothing
@@ -47,16 +50,18 @@ public:
 private:
     juce::AudioProcessorValueTreeState& state;
     tp::ReverbEngine engine;
-    juce::AudioBuffer<float> wet;
+    juce::AudioBuffer<float> wet, input;
+    std::vector<float> fade;
     juce::SmoothedValue<float> amount;
     bool running = false;
+    int quietSamples = 0;   // Trails: how long the tail has been silent
 
     std::atomic<float>* on = nullptr;
     std::atomic<float>*style = nullptr, *space = nullptr, *decay = nullptr, *predelay = nullptr, *predelaySync = nullptr,
                        *predelayOffset = nullptr, *character = nullptr, *thickness = nullptr, *distance = nullptr,
                        *brightness = nullptr, *width = nullptr, *mix = nullptr, *freeze = nullptr, *ducking = nullptr,
                        *gate = nullptr, *gateHold = nullptr, *gateSync = nullptr, *inputDb = nullptr, *inputPan = nullptr,
-                       *outputDb = nullptr, *outputPan = nullptr, *shimmer = nullptr, *shimmerPitch = nullptr;
+                       *outputDb = nullptr, *outputPan = nullptr, *shimmer = nullptr, *shimmerPitch = nullptr, *trails = nullptr;
     struct DecayPtrs { std::atomic<float>*on, *type, *freq, *factor, *q, *byp; };
     struct PostPtrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place, *byp; };
     std::array<DecayPtrs, tp::ReverbParams::decayBands> decayBands {};

@@ -1,6 +1,7 @@
 #include "tp/ReverbEngine.h"
 
 #include "Biquad.h"
+#include "PitchShifter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,8 +51,7 @@ constexpr double springMaxMs = 55.0;     // the shortest spring's delay at Space
 constexpr double springA[2][springs] = { { 0.62, 0.55 }, { 0.60, 0.57 } };
 constexpr double springRatio[2][springs] = { { 1.0, 1.37 }, { 1.11, 1.53 } };
 
-// Shimmer: the reverb's output, pitched by a shifter with two crossfaded read heads, is fed back into its input
-constexpr double shimmerMs = 50.0;       // the shifter's window
+// Shimmer: the reverb's output, pitched by a shifter (detail::Shifter, the Delay's), is fed back into its input
 
 double centre(int band)
 {
@@ -175,8 +175,7 @@ struct Tank
     std::array<Spring, springs> spring;
     detail::Biquad springHighPass;   // a spring carries little bass
     // Shimmer
-    Delay shift;               // the late output, for the pitch shifter
-    double shiftPhase = 0.0;
+    detail::Shifter shifter;   // pitches the late output
     float pitched = 0.0f;      // the shifter's last output, fed into the tank
 };
 
@@ -253,7 +252,7 @@ struct ReverbEngine::Impl
     double diffusion = 0.5, loopDiffusion = 0.0;
     std::array<detail::Biquad, 2> tone;   // brightness on the wet output
     int stretch = 5, stagePos = 0;        // Spring: delay of each allpass, and where the chains are now
-    double shimmerMix = 0.0, shimmerStep = 0.0, shimmerWindow = 2400.0;   // Shimmer: pitched feedback, phase per sample
+    double shimmerMix = 0.0, shimmerRatio = 2.0;   // Shimmer: pitched feedback, pitch ratio
 
     // Post EQ: sections per band; [0] = left (or mid/side), [1] = right
     std::array<std::array<std::array<detail::Biquad, maxSections>, ReverbParams::postBands>, 2> post {};
@@ -314,8 +313,7 @@ void ReverbEngine::Impl::prepare(double sampleRate)
             br.modStep = 2.0 * pi * (0.5 + 0.23 * b + 0.07 * side) / fs;
             br.modPhase = 1.3 * b + 0.4 * side;
         }
-        tank.shift.allocate(shimmerMs * 1e-3 * fs + 8);
-        tank.shiftPhase = 0.3 * side;
+        tank.shifter.allocate(fs, 4.0);   // up to +24 semitones
         stretch = std::max(1, static_cast<int>(std::lround(fs / (2.0 * springHz))));
         for (int k = 0; k < springs; ++k)
         {
@@ -412,7 +410,7 @@ void ReverbEngine::reset()
             sp.lowPass.clear();
         }
         tank.springHighPass.clear();
-        tank.shift.clear();
+        tank.shifter.clear();
         tank.pitched = 0.0f;
         for (auto& d : tank.diffuser)
             d.clear();
@@ -567,9 +565,8 @@ void ReverbEngine::Impl::update()
 
     // Shimmer: how much of the pitched output goes back in; phase step of the shifter's window per sample (a ratio
     // above 1 reads ever closer to the newest sample)
-    shimmerWindow = shimmerMs * 1e-3 * fs;
     shimmerMix = style == ReverbParams::shimmer ? 0.6 * std::clamp(static_cast<double>(p.shimmerAmount), 0.0, 1.0) : 0.0;
-    shimmerStep = (1.0 - std::pow(2.0, std::clamp(static_cast<double>(p.shimmerPitch), -12.0, 24.0) / 12.0)) / shimmerWindow;
+    shimmerRatio = std::pow(2.0, std::clamp(static_cast<double>(p.shimmerPitch), -12.0, 24.0) / 12.0);
     // Vintage: band-limited input, like the converters of the time
     bandCoef = style == ReverbParams::vintage ? 1.0 - std::exp(-2.0 * pi * (7000.0 + 6000.0 * p.brightness) / fs) : 1.0;
 
@@ -906,14 +903,8 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
                                         : s.modernLate(tank, u, frozen, saturation);
             if (s.style == ReverbParams::shimmer)
             {
-                // two read heads, half a window apart, each faded in and out so its jump back is never heard
-                tank.shift.write(static_cast<float>(s.lateGain * late));
-                const double a = tank.shiftPhase + s.shimmerStep - std::floor(tank.shiftPhase + s.shimmerStep);
-                const double b = a + 0.5 - std::floor(a + 0.5);
-                tank.shiftPhase = a;
-                const double ga = std::sin(pi * a), gb = std::sin(pi * b);
-                tank.pitched = static_cast<float>(ga * ga * tank.shift.readFrac(2.0 + a * s.shimmerWindow)
-                                                  + gb * gb * tank.shift.readFrac(2.0 + b * s.shimmerWindow));
+                // the crossovers start where the waveform matches, so held notes do not flutter
+                tank.pitched = tank.shifter.process(static_cast<float>(s.lateGain * late), s.shimmerRatio);
             }
             wet[sd] = s.tone[static_cast<size_t>(sd)].process(static_cast<float>(s.earlyGain * tank.earlyLo + s.lateGain * late));
         }

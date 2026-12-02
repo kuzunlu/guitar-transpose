@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Controls.h"
+#include "SectionTools.h"
+#include "DelayPage.h"
 #include "DoublerView.h"
 #include "PluginProcessor.h"
 #include "ReverbPage.h"
@@ -8,7 +10,7 @@
 #include "Toolbar.h"
 
 // The plugin's window at its normal size (1080 x 740). Tabs, in the order the sound goes through the sections.
-// Tab 1: Transpose and Doubler, with the doubler's picture. Tab 2: Reverb.
+// Tab 1: Transpose and Doubler, with the doubler's picture. Tab 2: Delay. Tab 3: Reverb.
 class MainView final : public juce::Component, public juce::FileDragAndDropTarget, private juce::ChangeListener
 {
 public:
@@ -59,10 +61,12 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment, takesAttachment;
 
     DoublerView view;
+    gt::SectionMeter transposeMeter, doublerMeter;
     juce::Rectangle<int> transposePanel, doublerPanel;
 
     juce::TabbedButtonBar tabs { juce::TabbedButtonBar::TabsAtTop };
     ReverbPage reverbPage;
+    DelayPage delayPage;
     Toolbar toolbar;
     OutputMeter meter;
 

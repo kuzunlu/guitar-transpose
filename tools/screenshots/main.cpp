@@ -110,6 +110,18 @@ juce::TabbedButtonBar* findTabs (juce::Component* root)
     return nullptr;
 }
 
+juce::Button* findButton (juce::Component* root, const juce::String& text)
+{
+    for (auto* c : root->getChildren())
+    {
+        if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->getButtonText() == text)
+            return b;
+        if (auto* b = findButton (c, text))
+            return b;
+    }
+    return nullptr;
+}
+
 void shoot (TransposeProcessor& proc, juce::Component& editor, const juce::File& file)
 {
     constexpr double fs = 48000.0;
@@ -175,13 +187,78 @@ int main (int argc, char* argv[])
     set (proc, "rvEq6On", 1.0f);
     set (proc, "rvEq6Freq", 9000.0f);
     if (auto* tabs = findTabs (editor.get()))
-        tabs->setCurrentTabIndex (1);
+        tabs->setCurrentTabIndex (2);
     shoot (proc, *editor, outDir.getChildFile ("reverb.png"));
 
     // Spring style, Post EQ band 3 bypassed
     set (proc, "rvStyle", 4.0f);
     set (proc, "rvEq3Byp", 1.0f);
     shoot (proc, *editor, outDir.getChildFile ("reverb-spring.png"));
+
+    // the Delay tab: Space Tape style, two filters, an XLFO moving filter 2
+    set (proc, "rvStyle", 0.0f);
+    set (proc, "rvEq3Byp", 0.0f);
+    set (proc, "delayOn", 1.0f);
+    set (proc, "dlMix", 40.0f);
+    set (proc, "dlFeedback", 55.0f);
+    set (proc, "dlMode", 2.0f);   // ping-pong
+    set (proc, "dlTime2", 250.0f);
+    set (proc, "dlLink", 0.0f);
+    set (proc, "dlFlt1On", 1.0f);
+    set (proc, "dlFlt1Freq", 150.0f);
+    set (proc, "dlFlt2On", 1.0f);
+    set (proc, "dlFlt2Shape", 2.0f);
+    set (proc, "dlFlt2Freq", 1200.0f);
+    set (proc, "dlFlt2Q", 3.0f);
+    set (proc, "dlFlt6On", 1.0f);
+    set (proc, "dlFlt6Freq", 5000.0f);
+    set (proc, "dlLfo1On", 1.0f);
+    set (proc, "dlLfo1Rate", 0.7f);
+    proc.delaySection().setSlotRouting (0, 1, "dlFlt2Freq");
+    set (proc, "dlSlot1Amount", 35.0f);
+    proc.delaySection().setSlotRouting (1, 1, "dlFeedback");
+    set (proc, "dlSlot2Amount", 20.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (1);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("delay.png"));
+
+    // Rhythm mode with a tap pattern, in the tap view, on the Style tab
+    set (proc, "dlMode", 3.0f);
+    set (proc, "dlTime", 600.0f);
+    const float pattern[][3] = { { 25.0f, -6.0f, -60.0f }, { 37.5f, -3.0f, 60.0f }, { 62.5f, -9.0f, -30.0f }, { 75.0f, -4.0f, 30.0f } };
+    for (int k = 0; k < 4; ++k)
+    {
+        set (proc, "dlTap" + juce::String (k + 1) + "On", 1.0f);
+        set (proc, "dlTap" + juce::String (k + 1) + "Pos", pattern[k][0]);
+        set (proc, "dlTap" + juce::String (k + 1) + "Level", pattern[k][1]);
+        set (proc, "dlTap" + juce::String (k + 1) + "Pan", pattern[k][2]);
+    }
+    if (auto* b = findButton (editor.get(), "Taps"))
+        b->triggerClick();
+    if (auto* b = findButton (editor.get(), "Style"))
+        b->triggerClick();
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("delay-taps.png"));
+
+    // an envelope generator selected, and an XY pad
+    set (proc, "dlEg1On", 1.0f);
+    set (proc, "dlXy1On", 1.0f);
+    proc.delaySection().setSlotRouting (2, 1 + tp::mod::firstEg, "dlWet");
+    if (auto* b = findButton (editor.get(), "Taps"))
+        b->triggerClick();
+    if (auto* b = findButton (editor.get(), "Time"))
+        b->triggerClick();
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("delay-eg.png"));
+
+    // the Reverb moved by the Delay tab's XLFO (modulation marks by Space and Mix)
+    proc.delaySection().setSlotRouting (3, 1, "rvSpace");
+    proc.delaySection().setSlotRouting (4, 1 + tp::mod::firstEg, "rvMix");
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (2);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("reverb-mod.png"));
 
     editor.reset();
     irCheck (proc, outDir);

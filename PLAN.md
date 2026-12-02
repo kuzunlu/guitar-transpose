@@ -1209,3 +1209,87 @@ these start with the delay". Checked against the full Pro-R 2 help (every page).
 
 **Status 2026-12-02: all of 17.6 built.** 31 test cases pass (the decay test runs all six styles; new tests for the
 spring chirp, the shimmer octave and shimmer stability); pluginval strictness 10 passes. Not yet heard on a guitar.
+
+
+## 18. Delay section (user request 2026-12-02)  **[BUILT 2026-12-02 — waiting for the user to listen]**
+
+User: "continue with the delay"; asked which delay to match: **both FabFilter Timeless 3 and Soundtoys EchoBoy**
+(every feature of both, our own sound, names and look). Sources: the Timeless 3 online help
+(https://www.fabfilter.com/help/timeless) and the EchoBoy 5 manual (PDF on soundtoys.com).
+Chain (17.4a): Transpose -> Doubler -> Delay <-> Reverb, a switch swaps Delay and Reverb. On switch, no CPU when off,
+no latency, a light view that can be switched off.
+
+### 18.1 Features
+| Group | Controls |
+|---|---|
+| Modes | Single, Dual (own time per side), Ping-Pong (start left or right, ping + pong times), Rhythm (pattern of taps). Channels: Left/Right or Mid/Side |
+| Time | 1 ms ... 4 s per line, or synced: 1/64 ... 2 bars, straight / dotted / triplet, offset 50-200 %. Single: L/R offset (+-50 ms). Tap tempo. Time change: Tape (pitch bends, glide time) or Fade (crossfade, no bend) |
+| Feedback | 0-200 % (above 100 % grows into the loop's limiter), Cross feedback 0-100 %, Feedback balance, invert L / R |
+| Groove | Groove (shuffle <-> swing, up to a triplet feel), Feel (echoes early or late, +-50 ms), Accent (loud/soft repeats), Prime Numbers (no ringing at short times) |
+| Taps | 16 taps + the main tap, each on/off, time (0-100 % of the line), level, pan. Rhythm mode: pattern length 1-8 beats or ms; Shape (decay, rise, swell, dip, cluster) with amount; Warp; grid; repeats; pan shapes; random / ramp / space evenly; pattern files |
+| Style | 20 echo styles (tape, analog, digital, chorus, radio, distorted, diffused ...), each a setting of the Style editor |
+| Style editor | Tone EQ (low shelf, mid bell, high shelf: gain on the first repeat, decay per repeat), saturation type (Clean, Tape, Warm, Pump, Dirt, Hard Limit, Soft Limit, Warm Limit, Bright Limit) with loop and output amounts, Wobble (depth, rate, shape: triangle, sine, square, random walk, random step; spread of rate or phase; on feedback and/or output), Flutter, Diffusion (amount, size, in loop or after), Noise |
+| Main tone | Drive, Low Cut, High Cut (every repeat) |
+| Effects | Lo-Fi (sample rate + bits), Dynamics (gate/expander <-> compressor), Pitch (+-12 st, mirror R, in feedback or after), Reverse (every echo plays backwards), Freeze, Ducking (amount, release) |
+| Filters | 6 filters in the loop (or after): low/high/band pass (resonant, can self-oscillate; 5 styles from clean to crunchy; 6-48 dB/oct), bell, shelves, notch. Per filter: frequency, gain, Q, pan (L/R frequency offset). Routing: serial, parallel, per channel. Auto-mute of self-oscillation. Display with dots and a spectrum |
+| Output | Mix + Lock Mix, Wet level, Width 0-200 %, Balance, input / output level (+-36 dB) and pan |
+| Modulation | Sources: 4 XLFOs (LFO or 16-step sequencer with glide, curves, random steps, sync, balance, phase, MIDI retrigger / legato, note snap), 2 envelope generators (delay, attack, decay, sustain, hold, release with curve slopes; audio or MIDI trigger, threshold, normal / neutral range), 2 envelope followers (envelope or transient), 2 MIDI sources (velocity, pitch bend, mod wheel, any CC; 6 response curves), 6 XY pads / sliders (uni- or bipolar). 24 slots: source -> target (any Delay control or another slot's amount), amount +-100 %, on/off. Drag a source onto a control; dots on modulated controls; live movement shown |
+| View | Echo view (input and every repeat lighting up, L above R; drag for time and feedback; tap edit mode), filter view, modulation panel. Each part can be switched off |
+
+### 18.2 Engine (start design, `core/src/DelayEngine.cpp`)
+- Per side two tape segments A and B in a ring (A -> B -> A). Every pass between segments gets the loop chain:
+  diffusion, tone decay EQ, low/high cut, filters, pitch, lo-fi, saturation, noise, feedback gain, cross mix.
+  Groove = A longer and B shorter (or the other way); Accent = A's and B's output gains. Ping-Pong = one side's A
+  into the other side's B. Taps read both segments at a fraction of their length, so the pattern repeats with the
+  feedback. Feel = output reads earlier or later than the loop reads. Reverse = two reversed heads with sin^2 fades.
+- Time changes: Tape glides the read position (pitch bends); Fade crossfades two read heads over 30 ms.
+- Wobble and flutter move the read positions (loop and/or output). Cubic interpolation.
+- An always-on soft limit in the loop keeps feedback up to 200 % bounded. Freeze: no input, loop gain 1, no loop chain.
+- Parameters arrive per 32-sample block when modulated; setParams only redesigns filters that changed.
+
+### 18.3 Order of work
+1. Engine: modes, time, sync, feedback, groove/feel/accent, taps, freeze, width, mix, in/out. Tests (echo times,
+   levels per repeat, ping-pong sides, groove times, cross feedback, stability at 200 %).
+2. Engine: style editor, saturation, wobble, diffusion, effects, filters, styles. Tests.
+3. Modulation sources and slots. Tests.
+4. Plugin: Delay section and order switch, Delay tab (echo view, filter view, modulation panel), presets, docs.
+
+**Status 2026-12-02: steps 1-4 built.** Engine `core/src/DelayEngine.cpp` (33 styles), modulation `core/src/Modulation.cpp`,
+tests `tests/DelayEngineTests.cpp` and `tests/ModulationTests.cpp` (echo times and levels, ping-pong sides, dual, offset,
+feel, groove, accent, cross feedback, taps and rhythm, prime numbers, 200 % feedback bounded in every style, freeze,
+filters against their curve, pitch per repeat (440 then 880 Hz), smooth tape and fade time changes, reverse, mid/side,
+ducking; XLFO shapes, steps, sync, retrigger, envelope stages, follower, MIDI, XY, nested slots). Worst case CPU
+(everything on, modulated every 32 samples): 8.9 % of one core at 48 kHz. Plugin: `DelaySection` (parameters, order
+switch, modulation at 16-sample steps), `DelayPage`, `DelayEchoView`, `DelayFilterView`, `DelayModPanel`. pluginval
+strictness 10 passes. The pitch shifter splices where the waveform matches (a plain two-head shifter fluttered at 25 Hz
+on a held note). Not yet heard on a guitar; drag and drop and the mouse actions not yet tried in Ableton.
+
+### 18.4 Extras (user, 2026-12-02: "1, 2, 3, 4, 5, 8, 11 are ok")
+1. Tail length: the plugin reports the reverb's longest decay plus predelay and the delay's repeats down to -60 dB
+   (a minute for Freeze or feedback of 100 % or more), so hosts do not cut tails when rendering.
+2. Safety limiter at the very end (-0.3 dBFS, instant down, about 150 ms back up; broken samples become silence).
+   On by default, switch in the Size menu; the output meter gets a red frame while it works. Not used while bypassed.
+3. Shimmer uses the Delay's matched pitch shifter (core/src/PitchShifter.h); octave strength unchanged (-8.7 dB).
+4. Trails (Delay: Output tab; Reverb: header): switched off or bypassed, only the input fades and the tail rings out;
+   the section stops running (no CPU) after half a second below -100 dB.
+5. Reverb controls are modulation targets (Space, Decay, Predelay, Character ... both EQs' frequency, amount and Q).
+   Right-click a Reverb control's name to modulate it; sources live in the Delay tab. The sources keep running while
+   the Delay itself is off.
+8. Section presets: Delay presets (with the modulation's steps and slots) and Reverb presets, in
+   Presets/Sections/<section>/*.gtsection. Loading changes only that section; missing settings go to defaults; Lock Mix
+   keeps that section's Mix.
+11. Section meters: IN/OUT levels and a clip light for Transpose, Doubler, Delay and Reverb.
+
+### 18.5 Oversampling and other rates (user, 2026-12-02)
+User: "make the oversampling, 2, 4 and 8 should be included; other sample rates and block sizes should be tested too".
+- The delay's saturation (input pass, every loop pass, output) can run at 2x, 4x or 8x (`core/src/Oversampler.h`,
+  Delay Style tab, default 2x). Linear-phase filters, so the delay is fixed and the loop reads that much earlier:
+  echo times stay exact. The first doubling is closed below half the rate (flat to 0.39 fs, -70 dB from 0.5 fs); a
+  halfband filter let overtones just under half the rate and their images just above it through, and the output
+  saturation mixed them back down (measured 4x worse than 2x before the change).
+- Measured (Distorted style, 4.7 kHz at -6 dBFS, every overtone that folds back): off -25.5 dB, 2x -62.2 dB,
+  4x -72.8 dB, 8x -86.1 dB against the note. Worst case CPU (every feature, 8x): 16 % of one core at 48 kHz.
+- `tests/RatesTests.cpp`: echo time (within half a sample) and level (0.1 dB) at 44.1, 48, 88.2, 96 and 192 kHz with
+  every oversampling; delay and reverb output the same for block sizes 1, 7, 37, 256, 1000 and 4096; the reverb's
+  decay in the 1 kHz octave within 10 % of 48 kHz at 44.1, 96 and 192 kHz in all six styles; LFO timing at every rate.
+

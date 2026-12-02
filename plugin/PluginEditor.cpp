@@ -92,7 +92,8 @@ bool GuitarToolsEditor::keyPressed (const juce::KeyPress& key)
 }
 
 MainView::MainView (TransposeProcessor& p)
-    : proc (p), view (p), reverbPage (p), toolbar (p), meter (p)
+    : proc (p), view (p), transposeMeter (p, TransposeProcessor::levelTranspose), doublerMeter (p, TransposeProcessor::levelDoubler),
+      reverbPage (p), delayPage (p), toolbar (p), meter (p)
 {
     setLookAndFeel (&lnf);
     tooltips.setLookAndFeel (&lnf);
@@ -176,12 +177,17 @@ MainView::MainView (TransposeProcessor& p)
     addAndMakeVisible (doublerViewOn);
 
     addAndMakeVisible (view);
+    addAndMakeVisible (transposeMeter);
+    addAndMakeVisible (doublerMeter);
     addChildComponent (reverbPage);
+    addChildComponent (delayPage);
 
     tabs.addTab ("Transpose & Doubler", theme::panel, -1);
+    tabs.addTab ("Delay", theme::panel, -1);
     tabs.addTab ("Reverb", theme::panel, -1);
     tabs.getTabButton (0)->setTooltip ("Transpose & Doubler\nThe first two sections: pitch shift, then the double or quad takes.");
-    tabs.getTabButton (1)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
+    tabs.getTabButton (1)->setTooltip ("Delay\nEchoes: four modes, 33 styles, taps and rhythm patterns, filters, effects and modulation.");
+    tabs.getTabButton (2)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
     tabs.setCurrentTabIndex (0);
     tabs.addChangeListener (this);
     addAndMakeVisible (tabs);
@@ -261,7 +267,7 @@ bool MainView::isInterestedInFileDrag (const juce::StringArray& files)
 void MainView::filesDropped (const juce::StringArray& files, int, int)
 {
     toolbar.importIr (juce::File (files[0]));
-    tabs.setCurrentTabIndex (1);
+    tabs.setCurrentTabIndex (2);
 }
 
 // Every child belongs to one tab, except the tab row, the toolbar, the meter and the tooltip window.
@@ -269,7 +275,7 @@ void MainView::showTab (int tab)
 {
     for (auto* c : getChildren())
         if (c != &tabs && c != &tooltips && c != &toolbar && c != &meter)
-            c->setVisible (c == &reverbPage ? tab == 1 : tab == 0);
+            c->setVisible (c == &reverbPage ? tab == 2 : c == &delayPage ? tab == 1 : tab == 0);
     repaint();
 }
 
@@ -310,6 +316,7 @@ void MainView::resized()
     tabs.setBounds (r.removeFromTop (32));
     r.removeFromTop (8);
     reverbPage.setBounds (r.withTrimmedBottom (12));
+    delayPage.setBounds (r.withTrimmedBottom (8));
     auto top = r.removeFromTop (272);
     r.removeFromTop (12);
     view.setBounds (r.withTrimmedBottom (12));
@@ -319,7 +326,9 @@ void MainView::resized()
     doublerPanel = top;
 
     auto t = transposePanel.reduced (14, 12);
-    transposeOn.setBounds (t.removeFromTop (28).removeFromLeft (200));
+    auto transposeHead = t.removeFromTop (28);
+    transposeOn.setBounds (transposeHead.removeFromLeft (180));
+    transposeMeter.setBounds (transposeHead.removeFromRight (120).reduced (0, 4));
     t.removeFromTop (8);
     layoutRows (transposeRows, 0, 2, t.removeFromTop (rowHeight * 2), 1);   // Transpose, Fine
     auto modeRow = t.removeFromTop (rowHeight);
@@ -333,6 +342,8 @@ void MainView::resized()
     head.removeFromLeft (16);
     takesLabel.setBounds (head.removeFromLeft (50));
     takes.setBounds (head.removeFromLeft (170));
+    head.removeFromLeft (10);
+    doublerMeter.setBounds (head.removeFromLeft (116).reduced (0, 4));
     newTakesButton.setBounds (head.removeFromRight (120));
     head.removeFromRight (8);
     doublerViewOn.setBounds (head.removeFromRight (70));

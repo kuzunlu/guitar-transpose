@@ -23,8 +23,13 @@ target_sources(TransposePlugin PRIVATE
     PluginEditor.cpp
     DoublerView.cpp
     ReverbSection.cpp
+    DelaySection.cpp
     ReverbDisplay.cpp
     ReverbPage.cpp
+    DelayPage.cpp
+    DelayEchoView.cpp
+    DelayFilterView.cpp
+    DelayModPanel.cpp
     History.cpp
     MidiLearn.cpp
     Presets.cpp
@@ -56,8 +61,13 @@ if(TP_SCREENSHOTS)
         PluginEditor.cpp
         DoublerView.cpp
         ReverbSection.cpp
+    DelaySection.cpp
         ReverbDisplay.cpp
         ReverbPage.cpp
+    DelayPage.cpp
+    DelayEchoView.cpp
+    DelayFilterView.cpp
+    DelayModPanel.cpp
         History.cpp
         MidiLearn.cpp
         Presets.cpp

@@ -3,6 +3,7 @@
 #include "Controls.h"
 #include "PluginProcessor.h"
 #include "ReverbDisplay.h"
+#include "SectionTools.h"
 
 // The Reverb tab: a header row (on/off, style, freeze, gate, lock mix, which EQ to edit, view options), the display,
 // and every knob as a labelled slider in four columns.
@@ -30,6 +31,21 @@ private:
         std::unique_ptr<SliderAttachment> sliderAttachment;
         std::unique_ptr<ComboAttachment> comboAttachment;
         bool isCombo = false;
+        juce::String id;
+    };
+
+    // The marks of modulation over the controls; it takes no mouse clicks.
+    class Overlay final : public juce::Component, private juce::Timer
+    {
+    public:
+        explicit Overlay (ReverbPage& p) : page (p) { setInterceptsMouseClicks (false, false); startTimerHz (15); }
+        void paint (juce::Graphics& g) override;
+        void timerCallback() override
+        {
+            if (isShowing())
+                repaint();
+        }
+        ReverbPage& page;
     };
 
     Row& addSlider (const juce::String& id, const juce::String& name, const juce::String& tip);
@@ -43,7 +59,10 @@ private:
     ReverbDisplay display;
 
     juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, lockMix { "Lock Mix" }, viewOn { "View" },
-        piano { "Piano" };
+        piano { "Piano" }, trails { "Trails" };
+    juce::TextButton sectionPresets { "Presets" };
+    gt::SectionMeter meter;
+    Overlay overlay { *this };
     juce::ComboBox style;
     std::unique_ptr<ComboAttachment> styleComboAttachment;
     Row* shimmerRow = nullptr;

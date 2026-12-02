@@ -34,6 +34,7 @@ public:
     void saveAsDefault();                     // the current settings become the start of new instances
     void loadStartup();                       // new instance: the Default preset and the Lock Mix default
     void setLockMixDefault (bool on);
+    void setDelayLockMixDefault (bool on);
     void restoreFactory();                    // writes the factory presets again
     void setFolder (const juce::File& dir);   // an empty File: back to the standard folder
 
@@ -46,6 +47,13 @@ public:
 
     juce::String currentName() const;
     juce::File folder() const;
+
+    // Section presets ("Delay", "Reverb"): only that section's settings, in Sections/<section> in the preset folder.
+    juce::File sectionFolder (const juce::String& section) const { return folder().getChildFile ("Sections").getChildFile (section); }
+    juce::Array<juce::File> sectionPresets (const juce::String& section) const;
+    bool saveSection (const juce::String& section, const juce::String& name);
+    bool loadSection (const juce::File& file);
+    static bool inSection (const juce::String& section, const juce::String& id);
 
     std::function<void()> onLoaded;   // the processor stores an undo step
 

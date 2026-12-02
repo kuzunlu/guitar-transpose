@@ -4,7 +4,7 @@ namespace
 {
 const juce::String extension = ".gtpreset";
 const juce::Identifier presetTag { "GuitarToolsPreset" }, nameProperty { "presetName" };
-const char* keptIds[] = { "rvLockMix", "rvView", "dbView" };   // settings of the window, not of the sound
+const char* keptIds[] = { "rvLockMix", "rvView", "dbView", "dlLockMix", "dlView" };   // settings of the window, not of the sound
 
 juce::PropertiesFile::Options settingsOptions()
 {
@@ -151,6 +151,8 @@ bool Presets::load (const juce::File& file)
         keep (id);
     if (state.getRawParameterValue ("rvLockMix")->load() > 0.5f)
         keep ("rvMix");
+    if (state.getRawParameterValue ("dlLockMix")->load() > 0.5f)
+        keep ("dlMix");
 
     tree.setProperty (nameProperty, xml->getStringAttribute ("name", file.getFileNameWithoutExtension()), nullptr);
     state.replaceState (tree);
@@ -228,11 +230,88 @@ void Presets::loadStartup()
         load (file);
     if (auto* lock = state.getParameter ("rvLockMix"))
         lock->setValueNotifyingHost (settings.getBoolValue ("lockMixDefault", false) ? 1.0f : 0.0f);
+    if (auto* lock = state.getParameter ("dlLockMix"))
+        lock->setValueNotifyingHost (settings.getBoolValue ("delayLockMixDefault", false) ? 1.0f : 0.0f);
 }
 
 void Presets::setLockMixDefault (bool on)
 {
     setSetting ("lockMixDefault", on);
+}
+
+bool Presets::inSection (const juce::String& section, const juce::String& id)
+{
+    const juce::String prefix = section == "Delay" ? "dl" : "rv";
+    // the view switches and Lock Mix belong to the window, not to the sound
+    return id.startsWith (prefix) && ! id.endsWith ("LockMix") && ! id.endsWith ("View") && ! id.endsWith ("Analyzer");
+}
+
+juce::Array<juce::File> Presets::sectionPresets (const juce::String& section) const
+{
+    auto files = sectionFolder (section).findChildFiles (juce::File::findFiles, false, "*.gtsection");
+    files.sort();
+    return files;
+}
+
+bool Presets::saveSection (const juce::String& section, const juce::String& name)
+{
+    if (name.trim().isEmpty() || ! sectionFolder (section).createDirectory())
+        return false;
+    juce::XmlElement root ("GuitarToolsSection");
+    root.setAttribute ("section", section);
+    root.setAttribute ("name", name.trim());
+    for (auto* p : state.processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p); ranged != nullptr && inSection (section, ranged->getParameterID()))
+        {
+            auto* e = root.createNewChildElement ("Param");
+            e->setAttribute ("id", ranged->getParameterID());
+            e->setAttribute ("value", ranged->convertFrom0to1 (ranged->getValue()));
+        }
+    if (section == "Delay")   // the modulation's steps and slot routing
+        if (const auto mod = state.state.getChildWithName ("DelayMod"); mod.isValid())
+            root.addChildElement (mod.createXml().release());
+    return root.writeTo (sectionFolder (section).getChildFile (juce::File::createLegalFileName (name.trim()) + ".gtsection"));
+}
+
+// Every setting of the section from the file (settings it does not have go back to their defaults); the rest of the
+// plugin stays. Lock Mix keeps the section's Mix.
+bool Presets::loadSection (const juce::File& file)
+{
+    const auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName ("GuitarToolsSection"))
+        return false;
+    const auto section = xml->getStringAttribute ("section");
+    const bool lockMix = state.getRawParameterValue (section == "Delay" ? "dlLockMix" : "rvLockMix")->load() > 0.5f;
+    for (auto* p : state.processor.getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        if (ranged == nullptr || ! inSection (section, ranged->getParameterID()))
+            continue;
+        const auto id = ranged->getParameterID();
+        if (lockMix && (id == "dlMix" || id == "rvMix"))
+            continue;
+        float value = ranged->convertFrom0to1 (ranged->getDefaultValue());
+        for (auto* e : xml->getChildWithTagNameIterator ("Param"))
+            if (e->getStringAttribute ("id") == id)
+                value = (float) e->getDoubleAttribute ("value");
+        ranged->beginChangeGesture();
+        ranged->setValueNotifyingHost (ranged->convertTo0to1 (value));
+        ranged->endChangeGesture();
+    }
+    if (section == "Delay")
+    {
+        state.state.removeChild (state.state.getChildWithName ("DelayMod"), nullptr);
+        if (auto* mod = xml->getChildByName ("DelayMod"))
+            state.state.appendChild (juce::ValueTree::fromXml (*mod), nullptr);
+    }
+    if (onLoaded)
+        onLoaded();
+    return true;
+}
+
+void Presets::setDelayLockMixDefault (bool on)
+{
+    setSetting ("delayLockMixDefault", on);
 }
 
 void Presets::restoreFactory()

@@ -80,7 +80,8 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                 number ("rvOutput", "Reverb Output Level", -24.0f, 24.0f, 0.0f, "dB"),
                 number ("rvOutputPan", "Reverb Output Pan", -100.0f, 100.0f, 0.0f, "%"),
                 number ("rvShimmer", "Reverb Shimmer", 0.0f, 100.0f, 50.0f, "%", 0.0f, 4),
-                choice ("rvShimmerPitch", "Reverb Shimmer Pitch", pitchChoices, 4, 4));
+                choice ("rvShimmerPitch", "Reverb Shimmer Pitch", pitchChoices, 4, 4),
+                toggle ("rvTrails", "Reverb Trails", false, false, 5));
 
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
     {
@@ -133,6 +134,7 @@ ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s)
     outputPan = get ("rvOutputPan");
     shimmer = get ("rvShimmer");
     shimmerPitch = get ("rvShimmerPitch");
+    trails = get ("rvTrails");
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
         decayBands[(size_t) b] = { get (decayId (b, "On")), get (decayId (b, "Type")), get (decayId (b, "Freq")),
                                    get (decayId (b, "Factor")), get (decayId (b, "Q")), get (decayId (b, "Byp")) };
@@ -145,6 +147,8 @@ void ReverbSection::prepare (double sampleRate, int maxBlockSize)
 {
     engine.prepare (sampleRate, maxBlockSize);
     wet.setSize (2, maxBlockSize, false, false, true);
+    input.setSize (2, maxBlockSize, false, false, true);
+    fade.assign ((size_t) maxBlockSize, 0.0f);
     amount.reset (sampleRate, smoothingSeconds);
     amount.setCurrentAndTargetValue (0.0f);
     running = false;
@@ -163,47 +167,52 @@ ReverbSection::BandState ReverbSection::bandState (bool post, int band) const
     return { decayBands[(size_t) band].on->load() > 0.5f, decayBands[(size_t) band].byp->load() > 0.5f };
 }
 
-tp::ReverbParams ReverbSection::currentParams (double bpm) const
+tp::ReverbParams ReverbSection::currentParams (double bpm, bool modulated) const
 {
-    const double beatMs = 60000.0 / (bpm > 0.0 ? bpm : 120.0);
-    auto synced = [beatMs] (std::atomic<float>* sync, double ms, double scale)
+    auto v = [this, modulated] (const std::atomic<float>* raw)
     {
-        const int i = juce::jlimit (0, 4, (int) sync->load());
+        const float x = raw->load();
+        return modulated && modulate ? modulate (raw, x) : x;
+    };
+    const double beatMs = 60000.0 / (bpm > 0.0 ? bpm : 120.0);
+    auto synced = [beatMs, &v] (std::atomic<float>* sync, double ms, double scale)
+    {
+        const int i = juce::jlimit (0, 4, (int) v (sync));
         return i == 0 ? ms : syncBeats[i] * beatMs * scale;
     };
 
     tp::ReverbParams p;
-    p.style = (int) style->load();
-    p.space = space->load() / 100.0f;
-    p.decayRate = decay->load() / 100.0f;
-    p.predelayMs = (float) juce::jlimit (0.0, 500.0, synced (predelaySync, predelay->load(), predelayOffset->load() / 100.0));
-    p.character = character->load() / 100.0f;
-    p.thickness = thickness->load() / 100.0f;
-    p.distance = distance->load() / 100.0f;
-    p.brightness = brightness->load() / 100.0f;
-    p.width = width->load() / 100.0f;
-    p.mix = mix->load() / 100.0f;
-    p.freeze = freeze->load() > 0.5f;
-    p.ducking = ducking->load() / 100.0f;
-    p.gate = gate->load() > 0.5f;
-    p.gateHoldMs = (float) synced (gateSync, gateHold->load(), 1.0);
-    p.inputDb = inputDb->load();
-    p.inputPan = inputPan->load() / 100.0f;
-    p.outputDb = outputDb->load();
-    p.outputPan = outputPan->load() / 100.0f;
-    p.shimmerAmount = shimmer->load() / 100.0f;
-    p.shimmerPitch = pitches[juce::jlimit (0, 6, (int) shimmerPitch->load())];
+    p.style = (int) v (style);
+    p.space = v (space) / 100.0f;
+    p.decayRate = v (decay) / 100.0f;
+    p.predelayMs = (float) juce::jlimit (0.0, 500.0, synced (predelaySync, v (predelay), v (predelayOffset) / 100.0));
+    p.character = v (character) / 100.0f;
+    p.thickness = v (thickness) / 100.0f;
+    p.distance = v (distance) / 100.0f;
+    p.brightness = v (brightness) / 100.0f;
+    p.width = v (width) / 100.0f;
+    p.mix = v (mix) / 100.0f;
+    p.freeze = v (freeze) > 0.5f;
+    p.ducking = v (ducking) / 100.0f;
+    p.gate = v (gate) > 0.5f;
+    p.gateHoldMs = (float) synced (gateSync, v (gateHold), 1.0);
+    p.inputDb = v (inputDb);
+    p.inputPan = v (inputPan) / 100.0f;
+    p.outputDb = v (outputDb);
+    p.outputPan = v (outputPan) / 100.0f;
+    p.shimmerAmount = v (shimmer) / 100.0f;
+    p.shimmerPitch = pitches[juce::jlimit (0, 6, (int) v (shimmerPitch))];
     for (size_t b = 0; b < decayBands.size(); ++b)
     {
         const auto& d = decayBands[b];
-        p.decayEq[b] = { d.on->load() > 0.5f && d.byp->load() < 0.5f, (int) d.type->load(), d.freq->load(), d.factor->load() / 100.0f,
-                         d.q->load() };
+        p.decayEq[b] = { v (d.on) > 0.5f && v (d.byp) < 0.5f, (int) v (d.type), v (d.freq), v (d.factor) / 100.0f,
+                         v (d.q) };
     }
     for (size_t b = 0; b < postBands.size(); ++b)
     {
         const auto& e = postBands[b];
-        p.postEq[b] = { e.on->load() > 0.5f && e.byp->load() < 0.5f, (int) e.type->load(), e.freq->load(), e.gain->load(), e.q->load(),
-                        slopes[juce::jlimit (0, 8, (int) e.slope->load())], (int) e.place->load() };
+        p.postEq[b] = { v (e.on) > 0.5f && v (e.byp) < 0.5f, (int) v (e.type), v (e.freq), v (e.gain), v (e.q),
+                        slopes[juce::jlimit (0, 8, (int) v (e.slope))], (int) v (e.place) };
     }
     return p;
 }
@@ -212,6 +221,7 @@ void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, d
 {
     lastBpm = bpm > 0.0 ? bpm : 120.0;
     const bool wantOn = isOn() && ! bypassed;
+    const bool trailsOn = trails->load() > 0.5f;
     amount.setTargetValue (wantOn ? 1.0f : 0.0f);
     if (! running)
     {
@@ -219,26 +229,43 @@ void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, d
             return;   // off: no CPU at all
         engine.reset();   // on again: an empty room
         running = true;
+        quietSamples = 0;
     }
 
-    if (wet.getNumSamples() < numSamples)
+    if (wet.getNumSamples() < numSamples || (int) fade.size() < numSamples)
+    {
         wet.setSize (2, numSamples, false, false, true); // only if the host breaks its promise
+        input.setSize (2, numSamples, false, false, true);
+        fade.resize ((size_t) numSamples);
+    }
 
-    engine.setParams (currentParams (bpm));
-    engine.process (buffer.getArrayOfReadPointers(), wet.getArrayOfWritePointers(), numSamples);
+    // Without Trails the reverb's output fades out. With Trails only its input fades: the room rings on.
+    for (int i = 0; i < numSamples; ++i)
+        fade[(size_t) i] = amount.getNextValue();
+    const float* const* in = buffer.getArrayOfReadPointers();
+    if (trailsOn)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < numSamples; ++i)
+                input.setSample (ch, i, buffer.getSample (ch, i) * fade[(size_t) i]);
+        in = input.getArrayOfReadPointers();
+    }
+
+    engine.setParams (currentParams (bpm, true));
+    engine.process (in, wet.getArrayOfWritePointers(), numSamples);
 
     const bool view = viewWanted.load();
     float mono[512], pre[512];
     int filled = 0;
     for (int i = 0; i < numSamples; ++i)
     {
-        const float a = amount.getNextValue();
+        const float a = fade[(size_t) i];
         if (view)
             pre[filled] = 0.5f * (buffer.getSample (0, i) + buffer.getSample (1, i));
         for (int ch = 0; ch < 2; ++ch)
         {
-            const float in = buffer.getSample (ch, i);
-            buffer.setSample (ch, i, a * wet.getSample (ch, i) + (1.0f - a) * in);
+            const float dry = buffer.getSample (ch, i);
+            buffer.setSample (ch, i, trailsOn ? wet.getSample (ch, i) + (1.0f - a) * dry : a * wet.getSample (ch, i) + (1.0f - a) * dry);
         }
         if (view)
         {
@@ -262,5 +289,11 @@ void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, d
     }
 
     if (! wantOn && ! amount.isSmoothing())
-        running = false;   // faded out: stop running next block
+    {
+        // faded out: stop running next block; with Trails only once the tail is silent (-100 dB for half a second)
+        const float tail = juce::jmax (wet.getMagnitude (0, 0, numSamples), wet.getMagnitude (1, 0, numSamples));
+        quietSamples = tail < 1e-5f ? quietSamples + numSamples : 0;
+        if (! trailsOn || quietSamples > (int) (0.5 * viewSampleRate.load()))
+            running = false;
+    }
 }

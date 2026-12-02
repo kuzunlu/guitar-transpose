@@ -1,6 +1,9 @@
 add_executable(tp_tests
+    DelayEngineTests.cpp
     DelayLineTests.cpp
     DoublerEngineTests.cpp
+    ModulationTests.cpp
+    RatesTests.cpp
     ReverbEngineTests.cpp
     SignalsmithEngineTests.cpp)
 

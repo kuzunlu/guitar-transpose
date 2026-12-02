@@ -50,7 +50,7 @@ $installer = "Guitar-Tools-Setup-$number.exe"
 Copy-Item "build\installer\$installer" "$out\"
 
 $notes = @'
-**Guitar Tools** by Kursat: **Transpose**, a guitar **Doubler** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
+**Guitar Tools** by Kursat: **Transpose**, a guitar **Doubler**, a **Delay** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
 
 **Easiest:** run `INSTALLER`, then rescan plugins in Ableton (Options > Preferences > Plug-ins > Rescan). It shows up under **Kursat**.
 It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalone app into `C:\Program Files\Guitar Tools\`.
@@ -60,6 +60,10 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 **Doubler:** put the plugin on a **stereo** track, after your amp sim, and tick **Doubler**. Takes = 2 gives a double (original left, a new take right). Every take plays each note a little early or late, a little sharp or flat, louder or softer, like a player recording the part again. The original moves too, so no take is always first. **New takes** rolls a new set. Hover over any control for help.
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
+
+**New in 0.3.0:** the **Delay** (below), a safety limiter on the output (nothing above -0.3 dB; Size menu), level meters with a clip light for every section, **Trails** (switched off or bypassed, the delay and reverb ring out), Delay and Reverb **section presets** (load one section without touching the others), the reverb's controls can be modulated, a cleaner Shimmer (no flutter on held notes), and the plugin now tells Ableton how long its tail is.
+
+**Delay** (Delay tab; a switch puts it before or after the Reverb): the features of FabFilter Timeless 3 and Soundtoys EchoBoy, our own sound. Single, Dual, Ping-Pong and Rhythm modes; 1 ms to 4 s or synced (1/64 to 2 bars, dotted, triplet), tap tempo; Tape (the pitch bends when the time moves) or Fade; feedback up to 200 % with cross feedback; groove, feel and accent; 16 taps with patterns and pattern files; **33 echo styles** (tapes, analog pedals, digital units, choruses, radios, distortion, diffusion) with a style editor (saturation types, wobble, flutter, diffusion, tone EQ, noise) and 2x/4x/8x oversampling for clean distortion; six filters in the loop; lo-fi, dynamics, pitch, reverse, freeze and ducking. **Modulation:** 4 XLFOs (LFO or step sequencer), 2 envelopes, 2 envelope followers, 2 MIDI sources and 6 XY pads, 24 slots: drag a source's dot onto a control. The views show every echo lighting up and the filter curve with a spectrum.
 
 **New in 0.2.0:** three more reverb styles (Chamber, Spring, Shimmer), a resizable window (drag the corner, Size menu, fit to screen), an output meter, a soft Bypass (also Ableton's on/off), click-and-hold Freeze, room shortcuts on Space, per-band EQ bypass and multi-select, typed values ("1k", "A4", "2x"), Ctrl+click reset and Shift for fine moves, a default preset, preset details, a preset folder choice and MIDI program changes. Fixed: marking a favourite preset could forget the saved MIDI Learn links.
 

@@ -1,5 +1,6 @@
 #include "ReverbPage.h"
 
+#include "DelayModPanel.h"
 #include "Theme.h"
 
 using namespace gt;
@@ -10,9 +11,14 @@ constexpr int rowHeight = 32;
 const juce::StringArray syncItems { "Off", "1/4", "1/8", "1/16", "1/32" };
 } // namespace
 
-ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p)
+ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p), meter (p, TransposeProcessor::levelReverb)
 {
     auto& state = proc.state();
+    addToggle (trails, "rvTrails", "Trails\nWhen the reverb is switched off (or the plugin bypassed), the room rings out instead of "
+                                   "stopping. It uses CPU until the tail is silent.");
+    sectionPresets.setTooltip ("Reverb presets\nSave or load only the Reverb's settings; the other sections stay.");
+    sectionPresets.onClick = [this] { gt::showSectionPresetMenu (proc, sectionPresets, "Reverb"); };
+    addAndMakeVisible (sectionPresets);
 
     addToggle (reverbOn, "reverbOn", "Reverb on/off\nThe reverb comes after the Doubler (every take shares one room). "
                                      "When it is off it uses no CPU; switched on again it starts with an empty room.");
@@ -130,6 +136,15 @@ ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p)
                           "+12 = an octave up, +7 = a fifth.");
 
     styleAttachment->sendInitialUpdate();
+    addAndMakeVisible (meter);
+    addAndMakeVisible (overlay);
+}
+
+void ReverbPage::Overlay::paint (juce::Graphics& g)
+{
+    for (auto& row : page.rows)
+        if (row != nullptr && ! row->isCombo)
+            delayui::paintMarks (g, page.proc.delaySection(), row->id, row->label.getBounds(), &row->slider);
 }
 
 ReverbPage::~ReverbPage() = default;
@@ -165,8 +180,21 @@ void ReverbPage::mouseDown (const juce::MouseEvent& e)
         freezePressed = juce::Time::getMillisecondCounter();
         freezeWasOn = ! freeze.getToggleState();   // the button has already switched on mouse down
     }
-    else if (e.eventComponent == spaceLabel)
-        showSpaceMenu();
+    else
+        for (auto& row : rows)
+            if (row != nullptr && e.eventComponent == &row->label)
+            {
+                if (e.mods.isPopupMenu())   // right-click a name: modulation
+                    return delayui::modulationMenu (proc, row->label, row->id);
+                if (const auto slots = delayui::slotsOf (proc.delaySection(), row->id); ! slots.empty() && e.eventComponent != spaceLabel)
+                {
+                    juce::CallOutBox::launchAsynchronously (delayui::slotList (proc, slots), row->label.getScreenBounds(), nullptr);
+                    return;
+                }
+                if (e.eventComponent == spaceLabel)
+                    showSpaceMenu();
+                return;
+            }
 }
 
 // A long press on Freeze (it switched on) freezes only while held.
@@ -206,6 +234,12 @@ ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::Stri
     row.slider.setTooltip (tip);
     row.sliderAttachment = std::make_unique<SliderAttachment> (proc.state(), id, row.slider);
     row.slider.setParameter (*proc.state().getParameter (id));
+    row.id = id;
+    if (proc.delaySection().targetIndex (id) >= 0)
+    {
+        row.label.addMouseListener (this, false);
+        row.label.setTooltip (tip + "\n\nModulation: right-click the name (sources are added in the Delay tab). Click the name: its slots.");
+    }
     addAndMakeVisible (row.label);
     addAndMakeVisible (row.slider);
     return row;
@@ -275,6 +309,8 @@ void ReverbPage::resized()
     freeze.setBounds (h.removeFromLeft (74));
     gate.setBounds (h.removeFromLeft (96));
     lockMix.setBounds (h.removeFromLeft (92));
+    trails.setBounds (h.removeFromLeft (70));
+    sectionPresets.setBounds (h.removeFromLeft (64).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));
     piano.setBounds (h.removeFromRight (66));
     range.setBounds (h.removeFromRight (84).reduced (0, 2));
@@ -288,6 +324,7 @@ void ReverbPage::resized()
     r.removeFromBottom (8);
     display.setBounds (r);
     analyzer.setBounds (r.getRight() - 196, r.getY() + 6, 150, 24);
+    meter.setBounds (r.getRight() - 330, r.getY() + 8, 124, 20);
 
     const int columns = 4, perColumn = 5;
     const int columnWidth = controls.getWidth() / columns;
@@ -304,4 +341,6 @@ void ReverbPage::resized()
         else
             row.slider.setBounds (cell.reduced (0, 4));
     }
+    overlay.setBounds (getLocalBounds());
+    overlay.toFront (false);
 }

@@ -4,11 +4,13 @@
 
 #include "tp/DelayLine.h"
 #include "tp/DoublerEngine.h"
+#include "tp/SafetyLimiter.h"
 #include "tp/SignalsmithEngine.h"
 
 #include "History.h"
 #include "MidiLearn.h"
 #include "Presets.h"
+#include "DelaySection.h"
 #include "ReverbSection.h"
 
 class TransposeProcessor final : public juce::AudioProcessor
@@ -30,7 +32,7 @@ public:
     bool acceptsMidi() const override { return true; } // MIDI Learn
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override;   // the reverb's decay and the delay's repeats, when they are on
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -46,6 +48,7 @@ public:
 
     juce::AudioProcessorValueTreeState& state() { return params; }
     ReverbSection& reverbSection() { return reverb; }
+    DelaySection& delaySection() { return delay; }
     History& history() { return undoHistory; }
     MidiLearn& midiLearn() { return midi; }
     Presets& presets() { return presetStore; }
@@ -70,6 +73,15 @@ public:
 
     // The output meter: the highest sample per channel since the window last read it (the window resets it).
     std::array<std::atomic<float>, 2> outputPeak { 0.0f, 0.0f };
+    std::atomic<float> limiterGain { 1.0f };   // the safety limiter's lowest gain since the window last read it
+
+    // The section meters: the highest sample going into and out of each section since the window last read them.
+    static constexpr int levelTranspose = 0, levelDoubler = 1, levelDelay = 2, levelReverb = 3;
+    struct SectionLevel
+    {
+        std::atomic<float> in { 0.0f }, out { 0.0f };
+    };
+    std::array<SectionLevel, 4> sectionLevels;
 
 private:
     enum Mode { live = 0, studio = 1 };
@@ -82,6 +94,7 @@ private:
 
     juce::AudioProcessorValueTreeState params;
     ReverbSection reverb; // after params: it reads them
+    DelaySection delay;
     History undoHistory { params };
     MidiLearn midi { params };
     Presets presetStore { params };
@@ -107,6 +120,9 @@ private:
     std::atomic<float>* copiesParam = nullptr;
     std::atomic<float>* seedParam = nullptr;
     std::atomic<float>* bypassValue = nullptr;
+    std::atomic<float>* orderParam = nullptr;
+    std::atomic<float>* limiterParam = nullptr;
+    tp::SafetyLimiter limiter;
     juce::AudioProcessorParameter* bypassParam = nullptr;
 
     tp::SignalsmithEngine liveEngine { tp::SignalsmithEngine::Preset::LowLatency };
@@ -135,6 +151,7 @@ private:
 
     void pushViewFrame (const juce::AudioBuffer<float>& out, int numSamples);
     void updateMeter (const juce::AudioBuffer<float>& out, int numSamples);
+    static void peak (std::atomic<float>& to, const juce::AudioBuffer<float>& b, int numSamples);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransposeProcessor)
 };

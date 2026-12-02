@@ -60,6 +60,7 @@ void Toolbar::showSizeMenu()
     menu.addItem (10, "Fit to screen (Escape goes back)");
     menu.addSeparator();
     menu.addItem (20, "Show output meter", true, meterShown != nullptr && meterShown());
+    menu.addItem (21, "Safety limiter (nothing above -0.3 dB)", true, proc.state().getRawParameterValue ("safetyLimiter")->load() > 0.5f);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&size),
                         [this, scales] (int id)
                         {
@@ -69,6 +70,13 @@ void Toolbar::showSizeMenu()
                                 onFitScreen();
                             else if (id == 20 && onMeter && meterShown)
                                 onMeter (! meterShown());
+                            else if (id == 21)
+                            {
+                                auto* p = proc.state().getParameter ("safetyLimiter");
+                                p->beginChangeGesture();
+                                p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f);
+                                p->endChangeGesture();
+                            }
                         });
 }
 
@@ -506,7 +514,8 @@ void PresetBrowser::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
 
 OutputMeter::OutputMeter (TransposeProcessor& p) : proc (p)
 {
-    setTooltip ("Output level\nLeft (top) and right (bottom) coming out of the plugin, with the recent peak. Red near 0 dB.");
+    setTooltip ("Output level\nLeft (top) and right (bottom) coming out of the plugin, with the recent peak. Red near 0 dB. "
+                "A red frame: the safety limiter is holding the output under -0.3 dB (Size menu: switch it off).");
 }
 
 void OutputMeter::visibilityChanged()
@@ -531,6 +540,10 @@ void OutputMeter::timerCallback()
             holdFrames[ch] = 0;
         }
     }
+    if (proc.limiterGain.exchange (1.0f) < 0.99f)
+        limitFrames = 30;
+    else if (limitFrames > 0)
+        --limitFrames;
     repaint();
 }
 
@@ -551,4 +564,9 @@ void OutputMeter::paint (juce::Graphics& g)
     }
     g.setColour (theme::textDim.withAlpha (0.6f));
     g.fillRect (juce::Rectangle<float> (xOf (0.0f), r.getY(), 1.0f, r.getHeight()));   // 0 dB
+    if (limitFrames > 0)   // the safety limiter is working
+    {
+        g.setColour (juce::Colour (0xffd9534f));
+        g.drawRect (r, 1.5f);
+    }
 }
