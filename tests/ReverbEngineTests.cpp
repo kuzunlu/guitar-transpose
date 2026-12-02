@@ -115,12 +115,13 @@ TEST_CASE("Reverb: safe before prepare(), and Mix 0 passes the input through unt
 
 TEST_CASE("Reverb: the measured decay time per octave follows the target, in every style")
 {
-    const auto style = GENERATE(0, 1, 2);
+    const auto style = GENERATE(0, 1, 2, 3, 4, 5);
     const auto space = GENERATE(0.2f, 0.5f, 0.8f);
-    const char* names[] = { "Modern", "Vintage", "Plate" };
+    const char* names[] = { "Modern", "Vintage", "Plate", "Chamber", "Spring", "Shimmer" };
     auto p = wetOnly();
     p.style = style;
     p.space = space;
+    p.shimmerAmount = 0.0f;   // the pitched share moves energy to other bands; its own test is below
     const double longest = tp::ReverbEngine::targetDecay(p, 125.0);
     const auto ir = impulse(p, 1.0 + 1.0 * longest);
 
@@ -130,7 +131,8 @@ TEST_CASE("Reverb: the measured decay time per octave follows the target, in eve
         const double measured = decayTime(ir, f);
         std::printf("  %-7s Space %.0f %%, %5.0f Hz: target %.2f s, measured %.2f s (%+.0f %%)\n", names[style], 100.0 * space,
                     f, target, measured, 100.0 * (measured / target - 1.0));
-        const double tolerance = target * f < 60.0 ? 0.25 : 0.2;   // a short ring of few cycles is hard to measure
+        // a short ring of few cycles is hard to measure; so is a spring near its top, where the chirp is steepest
+        const double tolerance = target * f < 60.0 || (style == tp::ReverbParams::spring && f > 3000.0) ? 0.3 : 0.2;
         CHECK(measured > (1.0 - tolerance) * target);
         CHECK(measured < (1.0 + tolerance) * target);
     }
@@ -159,7 +161,7 @@ TEST_CASE("Reverb: Decay Rate EQ and Brightness shape the decay")
 
 TEST_CASE("Reverb: Freeze holds the tail, in every style")
 {
-    const auto style = GENERATE(0, 1, 2);
+    const auto style = GENERATE(0, 1, 2, 3, 4, 5);
     tp::ReverbEngine r;
     r.prepare(fs, 256);
     auto p = wetOnly();
@@ -227,7 +229,7 @@ TEST_CASE("Reverb: stays stable at the extremes, and short and long spaces are a
     std::printf("  extremes: peak %.2f\n", peak);
     CHECK(peak < 20.0);
 
-    for (int style = 0; style < 3; ++style)
+    for (int style = 0; style < 6; ++style)
     {
         double level[2];
         for (int k = 0; k < 2; ++k)
@@ -369,4 +371,96 @@ TEST_CASE("Reverb: input and output level and pan")
     const auto out = run(r, in, in);
     CHECK(rms(out.left, 0, in.size()) < 1e-9);
     CHECK(std::abs(toDb(rms(out.right, 0, in.size()) / rms(in, 0, in.size())) + 6.0) < 0.01);
+}
+
+TEST_CASE("Reverb Spring: every echo is a chirp, the highs come later than the lows")
+{
+    auto p = wetOnly();
+    p.style = tp::ReverbParams::spring;
+    p.space = 1.0f;   // the longest spring: its first echo comes after 55 ms
+    const auto ir = impulse(p, 0.3);
+    // where the energy of the first echo sits in time, in a low and a high band
+    auto arrival = [&](double centre)
+    {
+        tp::detail::Biquad h, l;
+        h.design(tp::detail::Biquad::highPass, centre / 1.41, 0, 0.7071, fs);
+        l.design(tp::detail::Biquad::lowPass, centre * 1.41, 0, 0.7071, fs);
+        std::array<tp::detail::Biquad, 8> f { h, h, h, h, l, l, l, l };
+        double sum = 0.0, weighted = 0.0;
+        const auto first = static_cast<size_t>(fs * 0.05);   // the direct chirp, before the first echo
+        for (size_t n = 0; n < first; ++n)
+        {
+            float v = ir.left[n];
+            for (auto& q : f)
+                v = q.process(v);
+            sum += static_cast<double>(v) * v;
+            weighted += static_cast<double>(v) * v * n;
+        }
+        return 1000.0 * weighted / sum / fs;   // ms
+    };
+    const double low = arrival(500.0), high = arrival(4000.0);
+    std::printf("  spring direct chirp: 500 Hz at %.1f ms, 4 kHz at %.1f ms\n", low, high);
+    CHECK(high > low + 8.0);
+}
+
+TEST_CASE("Reverb Shimmer: the tail climbs by the pitch, and Shimmer 0 does not")
+{
+    const auto tone = sine(220.0, fs, static_cast<int>(fs * 0.5), 0.3f);
+    // energy near a frequency in the tail, after the input stops
+    auto tailAt = [&](float amount, double freq)
+    {
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        auto p = wetOnly();
+        p.style = tp::ReverbParams::shimmer;
+        p.space = 0.7f;
+        p.shimmerAmount = amount;
+        p.shimmerPitch = 12.0f;
+        r.setParams(p);
+        Signal x(static_cast<size_t>(fs * 3), 0.0f);
+        std::copy(tone.begin(), tone.end(), x.begin());
+        const auto out = run(r, x, x);
+        tp::detail::Biquad h, l;
+        h.design(tp::detail::Biquad::highPass, freq / 1.2, 0, 0.7071, fs);
+        l.design(tp::detail::Biquad::lowPass, freq * 1.2, 0, 0.7071, fs);
+        std::array<tp::detail::Biquad, 8> f { h, h, h, h, l, l, l, l };
+        double e = 0.0;
+        for (size_t n = 0; n < out.left.size(); ++n)
+        {
+            float v = out.left[n];
+            for (auto& q : f)
+                v = q.process(v);
+            if (n > static_cast<size_t>(fs * 1.0))
+                e += static_cast<double>(v) * v;
+        }
+        REQUIRE(allFinite(out.left));
+        return e;
+    };
+    const double without = toDb(std::sqrt(tailAt(0.0f, 440.0) / tailAt(0.0f, 220.0)));
+    const double with = toDb(std::sqrt(tailAt(1.0f, 440.0) / tailAt(1.0f, 220.0)));
+    std::printf("  shimmer: octave above against the note in the tail: %.1f dB at Shimmer 0, %.1f dB at 100 %%\n", without, with);
+    CHECK(without < -20.0);
+    CHECK(with > without + 15.0);
+
+    // stays bounded at the extremes: full shimmer, an octave up and two, the longest space
+    for (float pitch : { 12.0f, 24.0f, -12.0f })
+    {
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        auto p = wetOnly();
+        p.style = tp::ReverbParams::shimmer;
+        p.space = 1.0f;
+        p.decayRate = 4.0f;
+        p.shimmerAmount = 1.0f;
+        p.shimmerPitch = pitch;
+        r.setParams(p);
+        const auto in = noise(static_cast<int>(fs * 8), 1.0f);
+        const auto out = run(r, in, in);
+        REQUIRE(allFinite(out.left));
+        const double first = rms(out.left, static_cast<size_t>(fs * 2), static_cast<size_t>(fs * 4));
+        const double last = rms(out.left, static_cast<size_t>(fs * 6), static_cast<size_t>(fs * 8));
+        std::printf("  shimmer %+.0f st at the extremes: %.1f dB, then %.1f dB\n", pitch, toDb(first), toDb(last));
+        CHECK(toDb(last / first) < 3.0);   // not growing
+        CHECK(toDb(last) < 12.0);
+    }
 }

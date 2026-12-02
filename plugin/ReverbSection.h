@@ -22,10 +22,17 @@ public:
     void reset();
 
     // A stereo buffer, in place. bpm: the host tempo for the synced predelay and gate hold (0 = unknown: 120).
-    void process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm);
+    // bypassed: the plugin's bypass is on, so the section fades out as if switched off.
+    void process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm, bool bypassed = false);
 
-    // The current settings, as the engine gets them (the view draws its curves from these).
+    // The current settings, as the engine gets them (the view draws its curves from these). A bypassed band is
+    // not enabled here.
     tp::ReverbParams currentParams (double bpm) const;
+    struct BandState
+    {
+        bool on, bypassed;   // on: the band exists (it has a dot); bypassed: it is kept but does nothing
+    };
+    BandState bandState (bool post, int band) const;
     bool isOn() const { return on->load() > 0.5f; }
 
     // The view's spectrum: the section's mono output and input, only written while the view asks for them.
@@ -49,9 +56,9 @@ private:
                        *predelayOffset = nullptr, *character = nullptr, *thickness = nullptr, *distance = nullptr,
                        *brightness = nullptr, *width = nullptr, *mix = nullptr, *freeze = nullptr, *ducking = nullptr,
                        *gate = nullptr, *gateHold = nullptr, *gateSync = nullptr, *inputDb = nullptr, *inputPan = nullptr,
-                       *outputDb = nullptr, *outputPan = nullptr;
-    struct DecayPtrs { std::atomic<float>*on, *type, *freq, *factor, *q; };
-    struct PostPtrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place; };
+                       *outputDb = nullptr, *outputPan = nullptr, *shimmer = nullptr, *shimmerPitch = nullptr;
+    struct DecayPtrs { std::atomic<float>*on, *type, *freq, *factor, *q, *byp; };
+    struct PostPtrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place, *byp; };
     std::array<DecayPtrs, tp::ReverbParams::decayBands> decayBands {};
     std::array<PostPtrs, tp::ReverbParams::postBands> postBands {};
 };

@@ -34,6 +34,9 @@ public:
     juce::ValueTree toTree() const;
     void fromTree (const juce::ValueTree& tree);
 
+    // A MIDI program change (with the bank select before it), on the message thread: bank * 128 + program.
+    std::function<void (int)> onProgramChange;
+
 private:
     void parameterValueChanged (int, float) override {}
     void parameterGestureChanged (int index, bool starting) override;
@@ -45,7 +48,7 @@ private:
     juce::Array<juce::AudioProcessorParameter*> parameters;
     std::array<std::atomic<int>, 128> map;       // parameter index per CC, -1 = none
     std::array<std::atomic<int>, 128> pending;   // newest value per CC (0 ... 127), -1 = none
-    std::atomic<int> target { -1 };
+    std::atomic<int> target { -1 }, program { -1 }, bank { 0 };
     std::atomic<bool> learning { false }, enabled { true };
     juce::PropertiesFile settings;
 };

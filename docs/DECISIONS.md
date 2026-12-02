@@ -70,3 +70,5 @@ One line per decision, newest last. Numbers are in `docs/RESULTS.md`.
 - 2026-12-01 — Presets: files in Documents/Kursat/Guitar Tools/Presets (Factory, User). Factory presets are written the first time the list is opened, never during a plugin scan. Loading keeps Lock Mix, the view switches, and the Mix when Lock Mix is on.
 - 2026-12-01 — Section on/off: an off section that has faded out is not run (Transpose, Doubler, Reverb). Switched on, it restarts empty and fades in after its latency, so the reported latency never changes.
 - 2026-12-01 — v0.1.0 ships Transpose (beta), Doubler (Live + Studio) and Reverb. The Delay comes in a later version (user: add Pre+Post, then commit, push and release).
+- 2026-12-02 — The reverb is a superset of Pro-R 2 (user): extra styles Chamber, Spring and Shimmer, and every Pro-R 2 control and mouse/key action except surround (PLAN 17.6). The Style buttons became a list (six do not fit the header).
+- 2026-12-02 — Shimmer feeds the pitched output back into the reverb's input (the usual design). A shifter inside the network's loop was tried first: with energy-keeping weights it could feed itself and grow, so it was dropped.

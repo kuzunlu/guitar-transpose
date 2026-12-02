@@ -37,8 +37,15 @@ void MidiLearn::process (const juce::MidiBuffer& midi)
     for (const auto m : midi)
     {
         const auto msg = m.getMessage();
+        if (msg.isProgramChange())
+        {
+            program = bank.load() * 128 + msg.getProgramChangeNumber();
+            continue;
+        }
         if (! msg.isController())
             continue;
+        if (msg.getControllerNumber() == 0)   // bank select, for the program change after it
+            bank = msg.getControllerValue();
         const int cc = juce::jlimit (0, 127, msg.getControllerNumber());
         if (learning.load())
         {
@@ -58,6 +65,8 @@ void MidiLearn::parameterGestureChanged (int index, bool starting)
 
 void MidiLearn::timerCallback()
 {
+    if (const int p = program.exchange (-1); p >= 0 && onProgramChange)
+        onProgramChange (p);
     for (size_t cc = 0; cc < 128; ++cc)
     {
         const int value = pending[cc].exchange (-1);
@@ -127,6 +136,7 @@ void MidiLearn::fromText (const juce::String& text)
 
 void MidiLearn::save()
 {
+    settings.reload();   // Presets writes the same file
     settings.setValue ("midiLinks", toText());
     settings.setValue ("midiEnabled", enabled.load());
     settings.saveIfNeeded();
@@ -134,6 +144,7 @@ void MidiLearn::save()
 
 void MidiLearn::revert()
 {
+    settings.reload();
     fromText (settings.getValue ("midiLinks"));
     enabled = settings.getBoolValue ("midiEnabled", true);
 }

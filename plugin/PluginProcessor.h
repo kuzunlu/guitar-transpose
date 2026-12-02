@@ -38,6 +38,9 @@ public:
     const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
 
+    // The host's bypass switch moves this parameter: every section fades out softly, and the latency stays the same.
+    juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam; }
+
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
@@ -64,6 +67,9 @@ public:
     std::atomic<bool> stereoTrack { true };
     std::atomic<bool> doublerViewWanted { false };   // set by the doubler's view while it shows
     std::atomic<double> viewSampleRate { 48000.0 };
+
+    // The output meter: the highest sample per channel since the window last read it (the window resets it).
+    std::array<std::atomic<float>, 2> outputPeak { 0.0f, 0.0f };
 
 private:
     enum Mode { live = 0, studio = 1 };
@@ -100,6 +106,8 @@ private:
     std::atomic<float>* widthParam = nullptr;
     std::atomic<float>* copiesParam = nullptr;
     std::atomic<float>* seedParam = nullptr;
+    std::atomic<float>* bypassValue = nullptr;
+    juce::AudioProcessorParameter* bypassParam = nullptr;
 
     tp::SignalsmithEngine liveEngine { tp::SignalsmithEngine::Preset::LowLatency };
     tp::SignalsmithEngine studioEngine { tp::SignalsmithEngine::Preset::Studio };
@@ -126,6 +134,7 @@ private:
     double sumLL = 0.0, sumRR = 0.0, sumLR = 0.0;
 
     void pushViewFrame (const juce::AudioBuffer<float>& out, int numSamples);
+    void updateMeter (const juce::AudioBuffer<float>& out, int numSamples);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransposeProcessor)
 };

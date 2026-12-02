@@ -36,8 +36,17 @@ TransposeProcessor::TransposeProcessor()
     widthParam = params.getRawParameterValue ("width");
     copiesParam = params.getRawParameterValue ("copies");
     seedParam = params.getRawParameterValue ("seed");
+    bypassValue = params.getRawParameterValue ("bypass");
+    bypassParam = params.getParameter ("bypass");
 
     presetStore.onLoaded = [this] { undoHistory.snapshot(); };
+    midi.onProgramChange = [this] (int number)
+    {
+        if (presetStore.programChangesEnabled())
+            presetStore.loadProgram (number);
+    };
+    presetStore.loadStartup();   // the saved Default preset and the Lock Mix default, if the user made them
+    undoHistory.clear();
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createParameters()
@@ -80,6 +89,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
         std::make_unique<AudioParameterInt> (ParameterID { "seed", 2 }, "New Takes", 1, 100, 1),
         std::make_unique<AudioParameterBool> (ParameterID { "dbView", 3 }, "Doubler View", true,
                                               AudioParameterBoolAttributes().withAutomatable (false)),
+        std::make_unique<AudioParameterBool> (ParameterID { "bypass", 4 }, "Bypass", false),
     };
     ReverbSection::addParameters (layout);
     return layout;
@@ -216,7 +226,8 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     // The engine only runs while it is wanted (no CPU when off). Switched on again, it starts empty and fades in
     // once its output is real, after its latency.
     const bool unshifted = semitones == 0 && cents == 0;
-    const bool transposeWanted = transposeOnParam->load() > 0.5f && ! unshifted;
+    const bool bypassed = bypassValue->load() > 0.5f;   // every section fades out, as if switched off
+    const bool transposeWanted = transposeOnParam->load() > 0.5f && ! unshifted && ! bypassed;
     if (transposeWanted && ! transposeRunning)
     {
         engine.reset();
@@ -254,7 +265,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     // Doubler (PLAN 16), after the transpose section. It needs a stereo output; on a mono track it stays off.
     // Like Transpose it only runs while wanted, and fades in once its output is real.
-    const bool doublerWanted = doublerOnParam->load() > 0.5f && channels == 2;
+    const bool doublerWanted = doublerOnParam->load() > 0.5f && channels == 2 && ! bypassed;
     if (doublerWanted && ! doublerRunning)
     {
         doubler.reset();
@@ -276,6 +287,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (channels != 2)
     {
         doublerAmount.skip (numSamples);
+        updateMeter (buffer, numSamples);
         return;
     }
 
@@ -298,9 +310,21 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         if (auto position = head->getPosition())
             if (auto tempo = position->getBpm())
                 bpm = *tempo;
-    reverb.process (buffer, numSamples, bpm);
+    reverb.process (buffer, numSamples, bpm, bypassed);
 
     pushViewFrame (buffer, numSamples);
+    updateMeter (buffer, numSamples);
+}
+
+void TransposeProcessor::updateMeter (const juce::AudioBuffer<float>& out, int numSamples)
+{
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const float peak = out.getMagnitude (juce::jmin (ch, out.getNumChannels() - 1), 0, numSamples);
+        auto& p = outputPeak[(size_t) ch];
+        if (peak > p.load())
+            p = peak;
+    }
 }
 
 void TransposeProcessor::pushViewFrame (const juce::AudioBuffer<float>& out, int numSamples)

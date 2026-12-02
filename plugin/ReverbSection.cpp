@@ -9,29 +9,33 @@ constexpr float decayFreqs[] = { 100.0f, 250.0f, 600.0f, 1500.0f, 4000.0f, 10000
 constexpr float postFreqs[] = { 80.0f, 250.0f, 800.0f, 2500.0f, 6000.0f, 12000.0f };
 const juce::StringArray slopeChoices { "6", "12", "18", "24", "30", "36", "48", "72", "96" };
 constexpr int slopes[] = { 6, 12, 18, 24, 30, 36, 48, 72, 96 };
+const juce::StringArray pitchChoices { "-12", "-5", "+5", "+7", "+12", "+19", "+24" };
+constexpr float pitches[] = { -12.0f, -5.0f, 5.0f, 7.0f, 12.0f, 19.0f, 24.0f };
 
 using juce::AudioParameterFloat;
 using juce::NormalisableRange;
 
 std::unique_ptr<AudioParameterFloat> number (const juce::String& id, const juce::String& name, float lo, float hi, float def,
-                                             const juce::String& unit, float centre = 0.0f)
+                                             const juce::String& unit, float centre = 0.0f, int version = 3)
 {
     const float step = unit == "Hz" ? 1.0f : unit.isEmpty() ? 0.01f : 0.1f;   // what the value box shows
     NormalisableRange<float> range (lo, hi, step);
     if (centre > lo && centre < hi)
         range.setSkewForCentre (centre);
-    return std::make_unique<AudioParameterFloat> (juce::ParameterID { id, 3 }, name, range, def,
+    return std::make_unique<AudioParameterFloat> (juce::ParameterID { id, version }, name, range, def,
                                                   juce::AudioParameterFloatAttributes().withLabel (unit));
 }
 
-std::unique_ptr<juce::AudioParameterChoice> choice (const juce::String& id, const juce::String& name, const juce::StringArray& items, int def)
+std::unique_ptr<juce::AudioParameterChoice> choice (const juce::String& id, const juce::String& name, const juce::StringArray& items, int def,
+                                                    int version = 3)
 {
-    return std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 3 }, name, items, def);
+    return std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, version }, name, items, def);
 }
 
-std::unique_ptr<juce::AudioParameterBool> toggle (const juce::String& id, const juce::String& name, bool def, bool automatable = true)
+std::unique_ptr<juce::AudioParameterBool> toggle (const juce::String& id, const juce::String& name, bool def, bool automatable = true,
+                                                  int version = 3)
 {
-    return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 3 }, name, def,
+    return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, version }, name, def,
                                                        juce::AudioParameterBoolAttributes().withAutomatable (automatable));
 }
 } // namespace
@@ -50,7 +54,8 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
 {
     // IDs are saved in Ableton projects. Never rename them; add new ones instead.
     layout.add (toggle ("reverbOn", "Reverb On", false),
-                choice ("rvStyle", "Reverb Style", { "Modern", "Vintage", "Plate" }, 0),
+                // new styles go at the end: saved projects store the index
+                choice ("rvStyle", "Reverb Style", { "Modern", "Vintage", "Plate", "Chamber", "Spring", "Shimmer" }, 0),
                 number ("rvSpace", "Reverb Space", 0.0f, 100.0f, 50.0f, "%"),
                 number ("rvDecay", "Reverb Decay Rate", 25.0f, 400.0f, 100.0f, "%", 100.0f),
                 number ("rvPredelay", "Reverb Predelay", 0.0f, 500.0f, 0.0f, "ms", 60.0f),
@@ -73,7 +78,9 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                 number ("rvInput", "Reverb Input Level", -24.0f, 24.0f, 0.0f, "dB"),
                 number ("rvInputPan", "Reverb Input Pan", -100.0f, 100.0f, 0.0f, "%"),
                 number ("rvOutput", "Reverb Output Level", -24.0f, 24.0f, 0.0f, "dB"),
-                number ("rvOutputPan", "Reverb Output Pan", -100.0f, 100.0f, 0.0f, "%"));
+                number ("rvOutputPan", "Reverb Output Pan", -100.0f, 100.0f, 0.0f, "%"),
+                number ("rvShimmer", "Reverb Shimmer", 0.0f, 100.0f, 50.0f, "%", 0.0f, 4),
+                choice ("rvShimmerPitch", "Reverb Shimmer Pitch", pitchChoices, 4, 4));
 
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
     {
@@ -82,7 +89,8 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                     choice (decayId (b, "Type"), n + "Type", { "Bell", "Low Shelf", "High Shelf", "Notch" }, b == 0 ? 1 : b == 5 ? 2 : 0),
                     number (decayId (b, "Freq"), n + "Frequency", 20.0f, 20000.0f, decayFreqs[b], "Hz", 1000.0f),
                     number (decayId (b, "Factor"), n + "Decay", 25.0f, 400.0f, 100.0f, "%", 100.0f),
-                    number (decayId (b, "Q"), n + "Q", 0.1f, 10.0f, 1.0f, "", 1.0f));
+                    number (decayId (b, "Q"), n + "Q", 0.1f, 10.0f, 1.0f, "", 1.0f),
+                    toggle (decayId (b, "Byp"), n + "Bypass", false, true, 4));
     }
     for (int b = 0; b < tp::ReverbParams::postBands; ++b)
     {
@@ -93,7 +101,8 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                     number (postId (b, "Gain"), n + "Gain", -30.0f, 30.0f, 0.0f, "dB"),
                     number (postId (b, "Q"), n + "Q", 0.1f, 10.0f, 0.7071f, "", 1.0f),
                     choice (postId (b, "Slope"), n + "Slope", slopeChoices, 1),
-                    choice (postId (b, "Place"), n + "Placement", { "Stereo", "Left", "Right", "Mid", "Side" }, 0));
+                    choice (postId (b, "Place"), n + "Placement", { "Stereo", "Left", "Right", "Mid", "Side" }, 0),
+                    toggle (postId (b, "Byp"), n + "Bypass", false, true, 4));
     }
 }
 
@@ -122,12 +131,14 @@ ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s)
     inputPan = get ("rvInputPan");
     outputDb = get ("rvOutput");
     outputPan = get ("rvOutputPan");
+    shimmer = get ("rvShimmer");
+    shimmerPitch = get ("rvShimmerPitch");
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
         decayBands[(size_t) b] = { get (decayId (b, "On")), get (decayId (b, "Type")), get (decayId (b, "Freq")),
-                                   get (decayId (b, "Factor")), get (decayId (b, "Q")) };
+                                   get (decayId (b, "Factor")), get (decayId (b, "Q")), get (decayId (b, "Byp")) };
     for (int b = 0; b < tp::ReverbParams::postBands; ++b)
         postBands[(size_t) b] = { get (postId (b, "On")), get (postId (b, "Type")), get (postId (b, "Freq")), get (postId (b, "Gain")),
-                                  get (postId (b, "Q")), get (postId (b, "Slope")), get (postId (b, "Place")) };
+                                  get (postId (b, "Q")), get (postId (b, "Slope")), get (postId (b, "Place")), get (postId (b, "Byp")) };
 }
 
 void ReverbSection::prepare (double sampleRate, int maxBlockSize)
@@ -143,6 +154,13 @@ void ReverbSection::prepare (double sampleRate, int maxBlockSize)
 void ReverbSection::reset()
 {
     engine.reset();
+}
+
+ReverbSection::BandState ReverbSection::bandState (bool post, int band) const
+{
+    if (post)
+        return { postBands[(size_t) band].on->load() > 0.5f, postBands[(size_t) band].byp->load() > 0.5f };
+    return { decayBands[(size_t) band].on->load() > 0.5f, decayBands[(size_t) band].byp->load() > 0.5f };
 }
 
 tp::ReverbParams ReverbSection::currentParams (double bpm) const
@@ -173,24 +191,27 @@ tp::ReverbParams ReverbSection::currentParams (double bpm) const
     p.inputPan = inputPan->load() / 100.0f;
     p.outputDb = outputDb->load();
     p.outputPan = outputPan->load() / 100.0f;
+    p.shimmerAmount = shimmer->load() / 100.0f;
+    p.shimmerPitch = pitches[juce::jlimit (0, 6, (int) shimmerPitch->load())];
     for (size_t b = 0; b < decayBands.size(); ++b)
     {
         const auto& d = decayBands[b];
-        p.decayEq[b] = { d.on->load() > 0.5f, (int) d.type->load(), d.freq->load(), d.factor->load() / 100.0f, d.q->load() };
+        p.decayEq[b] = { d.on->load() > 0.5f && d.byp->load() < 0.5f, (int) d.type->load(), d.freq->load(), d.factor->load() / 100.0f,
+                         d.q->load() };
     }
     for (size_t b = 0; b < postBands.size(); ++b)
     {
         const auto& e = postBands[b];
-        p.postEq[b] = { e.on->load() > 0.5f, (int) e.type->load(), e.freq->load(), e.gain->load(), e.q->load(),
+        p.postEq[b] = { e.on->load() > 0.5f && e.byp->load() < 0.5f, (int) e.type->load(), e.freq->load(), e.gain->load(), e.q->load(),
                         slopes[juce::jlimit (0, 8, (int) e.slope->load())], (int) e.place->load() };
     }
     return p;
 }
 
-void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm)
+void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, double bpm, bool bypassed)
 {
     lastBpm = bpm > 0.0 ? bpm : 120.0;
-    const bool wantOn = isOn();
+    const bool wantOn = isOn() && ! bypassed;
     amount.setTargetValue (wantOn ? 1.0f : 0.0f);
     if (! running)
     {

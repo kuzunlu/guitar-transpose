@@ -8,10 +8,91 @@ namespace
 {
 constexpr int rowHeight = 34;
 constexpr int headerHeight = 50;
+
+juce::PropertiesFile::Options settingsOptions()
+{
+    juce::PropertiesFile::Options o;
+    o.applicationName = "Guitar Tools";
+    o.folderName = "Kursat";
+    o.filenameSuffix = ".settings";
+    o.osxLibrarySubFolder = "Application Support";
+    return o;
 }
+} // namespace
 
 GuitarToolsEditor::GuitarToolsEditor (TransposeProcessor& p)
-    : AudioProcessorEditor (&p), proc (p), view (p), reverbPage (p), toolbar (p)
+    : AudioProcessorEditor (&p), main (p), settings (settingsOptions())
+{
+    addAndMakeVisible (main);
+    main.getToolbar().onScale = [this] (float scale) { scaleBeforeFit = 0.0f; setScale (scale); };
+    main.getToolbar().onFitScreen = [this] { toggleFitScreen(); };
+    main.getToolbar().onMeter = [this] (bool on)
+    {
+        main.setMeterVisible (on);
+        settings.reload();
+        settings.setValue ("showMeter", on);
+        settings.saveIfNeeded();
+    };
+    main.setMeterVisible (settings.getBoolValue ("showMeter", true));
+    main.getToolbar().meterShown = [this] { return settings.getBoolValue ("showMeter", true); };
+
+    setResizable (true, true);
+    setResizeLimits (MainView::width / 2, MainView::height / 2, MainView::width * 3, MainView::height * 3);
+    getConstrainer()->setFixedAspectRatio ((double) MainView::width / MainView::height);
+    const auto scale = (float) juce::jlimit (0.5, 3.0, settings.getDoubleValue ("windowScale", 1.0));
+    setSize (juce::roundToInt (MainView::width * scale), juce::roundToInt (MainView::height * scale));
+}
+
+// The MainView keeps its own size; a transform scales it to the window.
+void GuitarToolsEditor::resized()
+{
+    const float scale = (float) getWidth() / (float) MainView::width;
+    main.setTransform (juce::AffineTransform::scale (scale));
+    main.setBounds (0, 0, MainView::width, MainView::height);
+    if (scaleBeforeFit == 0.0f && getWidth() > 0)
+    {
+        settings.reload();
+        settings.setValue ("windowScale", scale);
+        settings.saveIfNeeded();
+    }
+}
+
+void GuitarToolsEditor::setScale (float scale)
+{
+    setSize (juce::roundToInt (MainView::width * scale), juce::roundToInt (MainView::height * scale));
+}
+
+// Fills the screen the window is on (as large as fits, same shape); again (or Escape) goes back.
+void GuitarToolsEditor::toggleFitScreen()
+{
+    if (scaleBeforeFit > 0.0f)
+    {
+        const float back = scaleBeforeFit;
+        scaleBeforeFit = 0.0f;
+        return setScale (back);
+    }
+    const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds());
+    if (display == nullptr)
+        return;
+    const auto area = display->userBounds.toNearestInt().reduced (8);
+    const float fit = juce::jmin ((float) area.getWidth() / MainView::width, (float) (area.getHeight() - 40) / MainView::height);
+    scaleBeforeFit = (float) getWidth() / (float) MainView::width;
+    setScale (juce::jlimit (0.5f, 3.0f, fit));
+    grabKeyboardFocus();
+}
+
+bool GuitarToolsEditor::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey && scaleBeforeFit > 0.0f)
+    {
+        toggleFitScreen();
+        return true;
+    }
+    return false;
+}
+
+MainView::MainView (TransposeProcessor& p)
+    : proc (p), view (p), reverbPage (p), toolbar (p), meter (p)
 {
     setLookAndFeel (&lnf);
     tooltips.setLookAndFeel (&lnf);
@@ -100,24 +181,31 @@ GuitarToolsEditor::GuitarToolsEditor (TransposeProcessor& p)
     tabs.addTab ("Transpose & Doubler", theme::panel, -1);
     tabs.addTab ("Reverb", theme::panel, -1);
     tabs.getTabButton (0)->setTooltip ("Transpose & Doubler\nThe first two sections: pitch shift, then the double or quad takes.");
-    tabs.getTabButton (1)->setTooltip ("Reverb\nThe room every take plays in: three styles, decay and tone EQs, ducking, gate and freeze.");
+    tabs.getTabButton (1)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
     tabs.setCurrentTabIndex (0);
     tabs.addChangeListener (this);
     addAndMakeVisible (tabs);
     addAndMakeVisible (toolbar);
+    addAndMakeVisible (meter);
 
-    setSize (1080, 740);
+    setSize (width, height);
     showTab (0);
 }
 
-GuitarToolsEditor::~GuitarToolsEditor()
+void MainView::setMeterVisible (bool on)
+{
+    meter.setVisible (on);
+    repaint();
+}
+
+MainView::~MainView()
 {
     tabs.removeChangeListener (this);
     tooltips.setLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
 }
 
-GuitarToolsEditor::Row& GuitarToolsEditor::addRow (std::vector<std::unique_ptr<Row>>& rows, const juce::String& id,
+MainView::Row& MainView::addRow (std::vector<std::unique_ptr<Row>>& rows, const juce::String& id,
                                                    const juce::String& name, const juce::String& tip)
 {
     auto& row = *rows.emplace_back (std::make_unique<Row>());
@@ -127,12 +215,13 @@ GuitarToolsEditor::Row& GuitarToolsEditor::addRow (std::vector<std::unique_ptr<R
     row.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 76, 22);
     row.slider.setTooltip (tip);
     row.attachment = std::make_unique<SliderAttachment> (proc.state(), id, row.slider);
+    row.slider.setParameter (*proc.state().getParameter (id));
     addAndMakeVisible (row.label);
     addAndMakeVisible (row.slider);
     return row;
 }
 
-void GuitarToolsEditor::layoutRows (std::vector<std::unique_ptr<Row>>& rows, int first, int count, juce::Rectangle<int> area, int columns)
+void MainView::layoutRows (std::vector<std::unique_ptr<Row>>& rows, int first, int count, juce::Rectangle<int> area, int columns)
 {
     const int perColumn = (count + columns - 1) / columns;
     const int columnWidth = area.getWidth() / columns;
@@ -146,7 +235,7 @@ void GuitarToolsEditor::layoutRows (std::vector<std::unique_ptr<Row>>& rows, int
     }
 }
 
-void GuitarToolsEditor::newTakes()
+void MainView::newTakes()
 {
     auto* seed = proc.state().getParameter ("seed");
     const int current = (int) seed->convertFrom0to1 (seed->getValue());
@@ -158,33 +247,33 @@ void GuitarToolsEditor::newTakes()
     seed->endChangeGesture();
 }
 
-void GuitarToolsEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+void MainView::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     showTab (tabs.getCurrentTabIndex());
 }
 
-bool GuitarToolsEditor::isInterestedInFileDrag (const juce::StringArray& files)
+bool MainView::isInterestedInFileDrag (const juce::StringArray& files)
 {
     return files.size() == 1 && IrImport::isImpulseFile (files[0]);
 }
 
 // An impulse response dropped on the window sets the reverb (and shows its tab).
-void GuitarToolsEditor::filesDropped (const juce::StringArray& files, int, int)
+void MainView::filesDropped (const juce::StringArray& files, int, int)
 {
     toolbar.importIr (juce::File (files[0]));
     tabs.setCurrentTabIndex (1);
 }
 
-// Every child belongs to one tab, except the tab row, the toolbar and the tooltip window.
-void GuitarToolsEditor::showTab (int tab)
+// Every child belongs to one tab, except the tab row, the toolbar, the meter and the tooltip window.
+void MainView::showTab (int tab)
 {
     for (auto* c : getChildren())
-        if (c != &tabs && c != &tooltips && c != &toolbar)
+        if (c != &tabs && c != &tooltips && c != &toolbar && c != &meter)
             c->setVisible (c == &reverbPage ? tab == 1 : tab == 0);
     repaint();
 }
 
-void GuitarToolsEditor::paint (juce::Graphics& g)
+void MainView::paint (juce::Graphics& g)
 {
     g.fillAll (theme::background);
 
@@ -194,7 +283,8 @@ void GuitarToolsEditor::paint (juce::Graphics& g)
     g.drawText ("Guitar Tools", header, juce::Justification::centredLeft);
     g.setColour (theme::textDim);
     g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("v" JucePlugin_VersionString "   by Kursat", header, juce::Justification::centredRight);
+    // with the meter showing, the version moves up and the meter sits under it
+    g.drawText ("v" JucePlugin_VersionString "   by Kursat", meter.isVisible() ? header.withHeight (30) : header, juce::Justification::centredRight);
 
     if (tabs.getCurrentTabIndex() != 0)
         return;
@@ -211,10 +301,11 @@ void GuitarToolsEditor::paint (juce::Graphics& g)
     g.fillPath (arrow);
 }
 
-void GuitarToolsEditor::resized()
+void MainView::resized()
 {
     auto r = getLocalBounds().reduced (12, 0);
     toolbar.setBounds (r.withHeight (headerHeight).withTrimmedLeft (170).withTrimmedRight (140));
+    meter.setBounds (r.getRight() - 124, 30, 120, 12);
     r.removeFromTop (headerHeight);
     tabs.setBounds (r.removeFromTop (32));
     r.removeFromTop (8);

@@ -1124,7 +1124,7 @@ interface, names or presets. Feature list from the Pro-R 2 online help (https://
 ### 17.2 Features
 | Group | Controls |
 |---|---|
-| Style | Modern (natural rooms), Vintage (early digital reverbs, shimmer in big spaces), Plate (fast build-up, metallic) |
+| Style | Modern (natural rooms), Vintage (early digital reverbs, shimmer in big spaces), Plate (fast build-up, metallic); extra (17.6): Chamber, Spring, Shimmer |
 | Main | Space (one knob: room model + decay, 200 ms ambience ... 10 s cathedral), Decay Rate (25-400 % of Space's decay), Predelay (0-500 ms, or tempo sync 1/4-1/32 with offset 50-200 %), Character (0 % clean, modulation up to chorus-like at 100 %), Thickness (density + saturation), Distance (near: bright early reflections; far: slow build-up, diffuse), Brightness (high-frequency absorption), Stereo Width (0 % mono, 50 % most cross-feed, 100 % independent channels, above 100 % extra side), Mix + Lock Mix |
 | Dynamics | Ducking (wet quieter while the input plays), Auto Gate (cuts the tail; hold time, tempo sync, automatic threshold), Freeze (endless tail; also hold-to-freeze) |
 | Decay Rate EQ | 6 bands: bell, low/high shelf, notch. Sets the decay time per frequency (multiplier of the main decay) |
@@ -1174,3 +1174,38 @@ and by ear in Ableton.
 A/B), `Presets` (+ factory presets, written on first use), `MidiLearn`, `IrImport` (round trip on our own IR: decay
 per octave within ~10 %, 500 Hz +18 %; a sine sweep is refused), `Toolbar` (header), analyzer Post / Pre+Post / Off.
 User (2026-12-01): release v0.1.0 now with the Reverb; the Delay (17.4a) follows in a later version.
+
+### 17.6 More than Pro-R 2 (user, 2026-12-02)
+User: "put all three; I want this plugin to be at least a superset of R2, with every feature of R2 and more; after
+these start with the delay". Checked against the full Pro-R 2 help (every page). Surround / Atmos stays out (17.1).
+- New styles (index 3-5, added at the end so saved projects keep theirs):
+  - **Chamber**: the 8-line network, 4 ... 40 ms lines, dense input diffusion, an allpass in each loop, strong early
+    reflections, lows die about as fast as the mids.
+  - **Spring**: two springs per side. Each is a delay, the loop EQ, a low-pass at 4.05 kHz and 80 stretched allpasses
+    (a + z^-K) / (1 + a z^-K), K = fs / 9000 (Valimaki, Parker, Abel 2010), so every echo is a chirp. 120 Hz high-pass
+    in front; Distance adds a short smear (close = "drip"). The loop EQ uses the chain's group delay per band.
+  - **Shimmer**: Modern-like hall; its output goes through a two-head pitch shifter (50 ms window, sin^2 fades) and back
+    into its input. New controls: Shimmer (0-100 %, feedback up to 0.6) and Shimmer pitch (-12, -5, +5, +7, +12, +19,
+    +24 st). A soft limit in the loop keeps it bounded (tested at 100 %, longest space, +24 and -12 st).
+- Engine: Mix, input/output level and pan and Width ramp per sample (20 ms), like Pro-R's smooth parameter changes.
+  A style change starts at the new line lengths (no glide from the old ones).
+- Window: drag the corner to any size (same shape), Size menu 75/100/125/150/200 % and Fit to screen (Escape goes
+  back); new instances start at the last size. Output meter (L/R, peak hold), can be hidden.
+- Bypass: a soft bypass parameter that is also the host's bypass (every section fades out; latency unchanged).
+- Freeze: click and hold = frozen only while held. Space: click its label for room shortcuts.
+- Sliders: Ctrl+click or double-click = default, Shift = fine (drag and wheel), typed values accept "1k", notes ("A4",
+  "C#3+13"), "2x" for dB and "50%" for the middle of a range. Alt+drag Input or Output moves the other the opposite way.
+- EQ view: per-band Bypass (Alt+click, parameter "Byp"), Ctrl+Alt+click next shape, Alt+Shift+click next slope,
+  double-click a dot = typed values (Tab, Enter), Ctrl+click / Shift+click / rectangle = select several, drag them
+  together (Shift fine, Alt one axis, Ctrl = Q), mouse wheel = Q of all selected, Delete removes; Ctrl+click on empty
+  space = new band (notch at the bottom of the Decay EQ); dragging the curve makes a band; piano shows note names.
+- Presets: Save (overwrite your own) and Save as, author and description (editable for your own presets), options menu
+  (Type To Search, MIDI Program Changes with bank select, Save As Default, Open Other Preset, Change Preset Folder,
+  back to the standard folder, Restore Factory Presets, Refresh, Show the Folder), keys (up/down, Enter, Right, [ ],
+  Esc). Lock Mix: new instances start with the last choice. Three new factory presets (Studio Chamber, Amp Spring,
+  Shimmer Pad).
+- Fixed: MIDI Learn and Presets each kept their own copy of the settings file, so saving one could drop what the other
+  wrote; both now read the file again before writing.
+
+**Status 2026-12-02: all of 17.6 built.** 31 test cases pass (the decay test runs all six styles; new tests for the
+spring chirp, the shimmer octave and shimmer stability); pluginval strictness 10 passes. Not yet heard on a guitar.

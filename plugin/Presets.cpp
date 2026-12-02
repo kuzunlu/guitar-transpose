@@ -35,7 +35,10 @@ const std::vector<Factory>& factoryPresets()
         { "Plate Lead", "reverb plate lead", { { "reverbOn", 1 }, { "rvStyle", 2 }, { "rvSpace", 55 }, { "rvMix", 25 }, { "rvPredelay", 30 }, { "rvDucking", 40 }, { "rvBrightness", 70 } } },
         { "Vintage Hall", "reverb vintage hall", { { "reverbOn", 1 }, { "rvStyle", 1 }, { "rvSpace", 78 }, { "rvMix", 30 }, { "rvCharacter", 55 }, { "rvPredelay", 20 } } },
         { "Gated Room", "reverb gate tight", { { "reverbOn", 1 }, { "rvSpace", 40 }, { "rvMix", 30 }, { "rvGate", 1 }, { "rvGateHold", 180 }, { "rvThickness", 80 } } },
-        { "Ambient Freeze", "reverb ambient freeze pad", { { "reverbOn", 1 }, { "rvSpace", 96 }, { "rvDecay", 200 }, { "rvMix", 55 }, { "rvCharacter", 75 }, { "rvDistance", 70 } } },
+        { "Studio Chamber", "reverb chamber room", { { "reverbOn", 1 }, { "rvStyle", 3 }, { "rvSpace", 45 }, { "rvMix", 22 }, { "rvPredelay", 15 } } },
+        { "Amp Spring", "reverb spring amp surf", { { "reverbOn", 1 }, { "rvStyle", 4 }, { "rvSpace", 40 }, { "rvMix", 30 }, { "rvDistance", 15 }, { "rvBrightness", 55 } } },
+        { "Shimmer Pad", "reverb shimmer ambient pad", { { "reverbOn", 1 }, { "rvStyle", 5 }, { "rvSpace", 85 }, { "rvMix", 45 }, { "rvShimmer", 60 }, { "rvCharacter", 40 }, { "rvPredelay", 40 } } },
+        { "Ambient Freeze","reverb ambient freeze pad", { { "reverbOn", 1 }, { "rvSpace", 96 }, { "rvDecay", 200 }, { "rvMix", 55 }, { "rvCharacter", 75 }, { "rvDistance", 70 } } },
         { "Drop D (-2 st)", "transpose tuning", { { "transpose", -2 } } },
     };
     return presets;
@@ -53,7 +56,18 @@ Presets::Presets (juce::AudioProcessorValueTreeState& s) : state (s), settings (
 
 juce::File Presets::folder() const
 {
+    const juce::File chosen (settings.getValue ("presetFolder"));
+    if (settings.getValue ("presetFolder").isNotEmpty() && chosen.isDirectory())
+        return chosen;
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Kursat/Guitar Tools/Presets");
+}
+
+// Another instance (or MIDI Learn) may have written the shared settings file since we read it: read it again first.
+void Presets::setSetting (const juce::String& key, const juce::var& value)
+{
+    settings.reload();
+    settings.setValue (key, value);
+    settings.saveIfNeeded();
 }
 
 // The factory presets are written (again) the first time the list is read, so they always match this version.
@@ -103,6 +117,8 @@ std::vector<Presets::Entry> Presets::list (const juce::String& search, bool favo
         e.file = file;
         e.name = xml->getStringAttribute ("name", file.getFileNameWithoutExtension());
         e.tags = xml->getStringAttribute ("tags");
+        e.author = xml->getStringAttribute ("author");
+        e.description = xml->getStringAttribute ("description");
         e.folder = file.getParentDirectory().getFileName();
         e.factory = e.folder == "Factory";
         e.favourite = favourites.contains (file.getRelativePathFrom (folder()));
@@ -138,25 +154,124 @@ bool Presets::load (const juce::File& file)
 
     tree.setProperty (nameProperty, xml->getStringAttribute ("name", file.getFileNameWithoutExtension()), nullptr);
     state.replaceState (tree);
+    currentFile = file;
     if (onLoaded)
         onLoaded();
     return true;
 }
 
-bool Presets::save (const juce::String& name, const juce::String& tags)
+bool Presets::write (const juce::File& file, const juce::ValueTree& tree, const juce::String& name, const juce::String& tags,
+                     const juce::String& author, const juce::String& description) const
+{
+    juce::XmlElement root (presetTag);
+    root.setAttribute ("name", name.trim());
+    root.setAttribute ("tags", tags.trim());
+    root.setAttribute ("author", author.trim());
+    root.setAttribute ("description", description.trim());
+    root.addChildElement (tree.createXml().release());
+    return root.writeTo (file);
+}
+
+bool Presets::save (const juce::String& name, const juce::String& tags, const juce::String& author, const juce::String& description)
 {
     if (name.trim().isEmpty() || ! userFolder().createDirectory())
         return false;
     auto tree = state.copyState();
     tree.setProperty (nameProperty, name.trim(), nullptr);
-    juce::XmlElement root (presetTag);
-    root.setAttribute ("name", name.trim());
-    root.setAttribute ("tags", tags.trim());
-    root.addChildElement (tree.createXml().release());
-    if (! root.writeTo (userFolder().getChildFile (juce::File::createLegalFileName (name.trim()) + extension)))
+    const auto file = userFolder().getChildFile (juce::File::createLegalFileName (name.trim()) + extension);
+    if (! write (file, tree, name, tags, author, description))
         return false;
     state.state.setProperty (nameProperty, name.trim(), nullptr);
+    currentFile = file;
     return true;
+}
+
+bool Presets::canSaveCurrent() const
+{
+    return currentFile.existsAsFile() && currentFile.isAChildOf (folder()) && ! currentFile.isAChildOf (folder().getChildFile ("Factory"));
+}
+
+bool Presets::saveCurrent()
+{
+    if (! canSaveCurrent())
+        return false;
+    auto xml = juce::XmlDocument::parse (currentFile);
+    if (xml == nullptr)
+        return false;
+    auto tree = state.copyState();
+    return write (currentFile, tree, xml->getStringAttribute ("name", currentName()), xml->getStringAttribute ("tags"),
+                  xml->getStringAttribute ("author"), xml->getStringAttribute ("description"));
+}
+
+// Changes the tags, author and description of a user preset; its settings stay.
+bool Presets::setDetails (const juce::File& file, const juce::String& tags, const juce::String& author, const juce::String& description)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (presetTag) || file.isAChildOf (folder().getChildFile ("Factory")))
+        return false;
+    xml->setAttribute ("tags", tags.trim());
+    xml->setAttribute ("author", author.trim());
+    xml->setAttribute ("description", description.trim());
+    return xml->writeTo (file);
+}
+
+void Presets::saveAsDefault()
+{
+    if (folder().createDirectory())
+        write (folder().getChildFile ("Default" + extension), state.copyState(), "Default", "default start", {}, "Loaded by new instances.");
+}
+
+void Presets::loadStartup()
+{
+    const auto file = folder().getChildFile ("Default" + extension);
+    if (file.existsAsFile())
+        load (file);
+    if (auto* lock = state.getParameter ("rvLockMix"))
+        lock->setValueNotifyingHost (settings.getBoolValue ("lockMixDefault", false) ? 1.0f : 0.0f);
+}
+
+void Presets::setLockMixDefault (bool on)
+{
+    setSetting ("lockMixDefault", on);
+}
+
+void Presets::restoreFactory()
+{
+    factoryWritten = false;
+    writeFactory();
+}
+
+void Presets::setFolder (const juce::File& dir)
+{
+    setSetting ("presetFolder", dir.getFullPathName());
+    factoryWritten = false;
+}
+
+bool Presets::programChangesEnabled() const
+{
+    return settings.getBoolValue ("programChanges", false);
+}
+
+void Presets::setProgramChangesEnabled (bool on)
+{
+    setSetting ("programChanges", on);
+}
+
+void Presets::loadProgram (int number)
+{
+    const auto all = list();
+    if (number >= 0 && number < (int) all.size())
+        load (all[(size_t) number].file);
+}
+
+bool Presets::typeToSearch() const
+{
+    return settings.getBoolValue ("typeToSearch", true);
+}
+
+void Presets::setTypeToSearch (bool on)
+{
+    setSetting ("typeToSearch", on);
 }
 
 bool Presets::remove (const juce::File& file)
@@ -179,14 +294,14 @@ void Presets::step (int direction)
 
 void Presets::setFavourite (const juce::File& file, bool on)
 {
+    settings.reload();
     auto favourites = juce::StringArray::fromTokens (settings.getValue ("favourites"), "|", "");
     const auto key = file.getRelativePathFrom (folder());
     if (on)
         favourites.addIfNotAlreadyThere (key);
     else
         favourites.removeString (key);
-    settings.setValue ("favourites", favourites.joinIntoString ("|"));
-    settings.saveIfNeeded();
+    setSetting ("favourites", favourites.joinIntoString ("|"));
 }
 
 juce::String Presets::currentName() const

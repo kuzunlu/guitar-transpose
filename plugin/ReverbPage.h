@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Controls.h"
 #include "PluginProcessor.h"
 #include "ReverbDisplay.h"
 
@@ -13,6 +14,8 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent& e) override;   // from Freeze and the Space label
+    void mouseUp (const juce::MouseEvent& e) override;
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -22,7 +25,7 @@ private:
     struct Row
     {
         juce::Label label;
-        juce::Slider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        gt::FineSlider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
         juce::ComboBox combo;
         std::unique_ptr<SliderAttachment> sliderAttachment;
         std::unique_ptr<ComboAttachment> comboAttachment;
@@ -33,13 +36,18 @@ private:
     Row& addCombo (const juce::String& id, const juce::String& name, const juce::StringArray& items, const juce::String& tip);
     juce::ToggleButton& addToggle (juce::ToggleButton& b, const juce::String& id, const juce::String& tip);
     void updateStyleButtons();
+    void link (juce::Slider& moved, const juce::String& otherId);
+    void showSpaceMenu();
 
     TransposeProcessor& proc;
     ReverbDisplay display;
 
     juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, lockMix { "Lock Mix" }, viewOn { "View" },
         piano { "Piano" };
-    std::array<juce::TextButton, 3> styleButtons;
+    juce::ComboBox style;
+    std::unique_ptr<ComboAttachment> styleComboAttachment;
+    Row* shimmerRow = nullptr;
+    Row* pitchRow = nullptr;
     juce::TextButton editDecay { "Decay EQ" }, editPost { "Post EQ" };
     juce::ComboBox range, analyzer;
     std::unique_ptr<juce::ParameterAttachment> analyzerAttachment;
@@ -47,4 +55,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> styleAttachment, viewAttachment;
     std::vector<std::unique_ptr<Row>> rows;
     juce::Rectangle<int> header;
+    juce::Label* spaceLabel = nullptr;
+    juce::uint32 freezePressed = 0;
+    bool freezeWasOn = false, linking = false;
+    std::pair<double, double> linkStart;
 };

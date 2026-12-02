@@ -1,18 +1,24 @@
 #pragma once
 
+#include "Controls.h"
 #include "DoublerView.h"
 #include "PluginProcessor.h"
 #include "ReverbPage.h"
 #include "Theme.h"
 #include "Toolbar.h"
 
-// Tabs, in the order the sound goes through the sections. Tab 1: Transpose and Doubler, with the doubler's picture.
-// Tab 2: Reverb.
-class GuitarToolsEditor final : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::ChangeListener
+// The plugin's window at its normal size (1080 x 740). Tabs, in the order the sound goes through the sections.
+// Tab 1: Transpose and Doubler, with the doubler's picture. Tab 2: Reverb.
+class MainView final : public juce::Component, public juce::FileDragAndDropTarget, private juce::ChangeListener
 {
 public:
-    explicit GuitarToolsEditor (TransposeProcessor& p);
-    ~GuitarToolsEditor() override;
+    static constexpr int width = 1080, height = 740;
+
+    explicit MainView (TransposeProcessor& p);
+    ~MainView() override;
+
+    Toolbar& getToolbar() { return toolbar; }
+    void setMeterVisible (bool on);
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -26,7 +32,7 @@ private:
     struct Row
     {
         juce::Label label;
-        juce::Slider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        gt::FineSlider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
         std::unique_ptr<SliderAttachment> attachment;
     };
 
@@ -58,6 +64,28 @@ private:
     juce::TabbedButtonBar tabs { juce::TabbedButtonBar::TabsAtTop };
     ReverbPage reverbPage;
     Toolbar toolbar;
+    OutputMeter meter;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainView)
+};
+
+// The editor the host shows: the MainView, scaled to any size (drag the corner; the shape stays). The Size menu in
+// the header picks 75 ... 200 % or fits the screen (Escape goes back). New instances start at the last size.
+class GuitarToolsEditor final : public juce::AudioProcessorEditor
+{
+public:
+    explicit GuitarToolsEditor (TransposeProcessor& p);
+
+    void resized() override;
+    bool keyPressed (const juce::KeyPress& key) override;
+
+private:
+    void setScale (float scale);
+    void toggleFitScreen();
+
+    MainView main;
+    juce::PropertiesFile settings;
+    float scaleBeforeFit = 0.0f;   // 0: not fitted to the screen
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GuitarToolsEditor)
 };

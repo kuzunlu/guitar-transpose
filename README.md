@@ -4,9 +4,9 @@ A VST3 plugin for guitar by Kursat, made for Ableton Live on Windows. Three sect
 
 - **Transpose (beta)**: shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string guitar.
 - **Doubler**: turns one take into a real-sounding double (or quad) track. It is not a widener or a delayed copy. Every take plays each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player recording the part again. The original is take 1 and moves too, so no take is always first.
-- **Reverb**: the feature set of FabFilter Pro-R 2, our own sound: three styles (Modern, Vintage, Plate), Space, Decay Rate, Predelay, Character, Thickness, Distance, Brightness, Width, a 6-band Decay Rate EQ, a 6-band Post EQ, Ducking, Auto Gate, Freeze, and IR import (drop an impulse response on the window).
+- **Reverb**: every feature of FabFilter Pro-R 2 (except surround) and more, our own sound: six styles (Modern, Vintage, Plate, and extra Chamber, Spring and Shimmer), Space, Decay Rate, Predelay, Character, Thickness, Distance, Brightness, Width, a 6-band Decay Rate EQ, a 6-band Post EQ, Ducking, Auto Gate, Freeze, and IR import (drop an impulse response on the window).
 
-Presets, Undo/Redo, A/B and MIDI Learn are in the header and cover all sections. A section that is switched off uses no CPU.
+Presets, Undo/Redo, A/B, MIDI Learn, Bypass and the window Size (drag the corner, or fit to the screen) are in the header and cover all sections. A section that is switched off uses no CPU.
 
 ## Install
 

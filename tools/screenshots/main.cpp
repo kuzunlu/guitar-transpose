@@ -101,8 +101,12 @@ void irCheck (TransposeProcessor& proc, const juce::File& outDir)
 juce::TabbedButtonBar* findTabs (juce::Component* root)
 {
     for (auto* c : root->getChildren())
+    {
         if (auto* t = dynamic_cast<juce::TabbedButtonBar*> (c))
             return t;
+        if (auto* t = findTabs (c))   // the editor holds the main view, which holds the tabs
+            return t;
+    }
     return nullptr;
 }
 
@@ -173,6 +177,11 @@ int main (int argc, char* argv[])
     if (auto* tabs = findTabs (editor.get()))
         tabs->setCurrentTabIndex (1);
     shoot (proc, *editor, outDir.getChildFile ("reverb.png"));
+
+    // Spring style, Post EQ band 3 bypassed
+    set (proc, "rvStyle", 4.0f);
+    set (proc, "rvEq3Byp", 1.0f);
+    shoot (proc, *editor, outDir.getChildFile ("reverb-spring.png"));
 
     editor.reset();
     irCheck (proc, outDir);

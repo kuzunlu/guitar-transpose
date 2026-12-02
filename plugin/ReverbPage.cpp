@@ -17,27 +17,26 @@ ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p)
     addToggle (reverbOn, "reverbOn", "Reverb on/off\nThe reverb comes after the Doubler (every take shares one room). "
                                      "When it is off it uses no CPU; switched on again it starts with an empty room.");
     addToggle (freeze, "rvFreeze", "Freeze\nHolds the reverb tail forever and lets no new sound in. Character, Brightness, "
-                                   "Ducking and Auto Gate still work.");
+                                   "Ducking and Auto Gate still work. Click and hold: frozen only while you hold the mouse.");
+    freeze.setTriggeredOnMouseDown (true);   // on at once; a long hold switches it off again on release
+    freeze.addMouseListener (this, false);
     addToggle (gate, "rvGate", "Auto Gate\nCuts the reverb after the playing stops, after the Gate Hold time. "
                                "It finds its threshold by itself. Good on drums and tight rhythm parts.");
-    addToggle (lockMix, "rvLockMix", "Lock Mix\nKeeps the Mix where it is when you load a preset.");
+    addToggle (lockMix, "rvLockMix", "Lock Mix\nKeeps the Mix where it is when you load a preset. New instances start "
+                                     "with the setting you chose last.");
+    lockMix.onClick = [this] { proc.presets().setLockMixDefault (lockMix.getToggleState()); };
 
-    const char* styleNames[] = { "Modern", "Vintage", "Plate" };
-    const char* styleTips[] = { "Modern\nNatural, realistic rooms and halls, from a small ambience to a cathedral.",
-                                "Vintage\nThe sound of the early digital reverbs: always moving a little, strongest in big spaces "
-                                "and long decays.",
-                                "Plate\nA vintage plate: fast and dense from the first moment, bright and slightly metallic." };
-    for (int i = 0; i < 3; ++i)
-    {
-        auto& b = styleButtons[(size_t) i];
-        b.setButtonText (styleNames[i]);
-        b.setTooltip (styleTips[i]);
-        b.setClickingTogglesState (false);
-        b.onClick = [this, i] { styleAttachment->setValueAsCompleteGesture ((float) i); };
-        addAndMakeVisible (b);
-    }
+    style.addItemList (state.getParameter ("rvStyle")->getAllValueStrings(), 1);
+    style.setTooltip ("Style\n"
+                      "Modern: natural, realistic rooms and halls, from a small ambience to a cathedral.\n"
+                      "Vintage: the early digital reverbs, always moving a little, strongest in big spaces and long decays.\n"
+                      "Plate: a vintage plate, fast and dense from the first moment, bright and slightly metallic.\n"
+                      "Chamber: a hard-walled echo chamber, dense and smooth, with strong early reflections.\n"
+                      "Spring: the spring tank of a guitar amp. Every pick comes back as a chirp (\"drip\"). Distance softens it.\n"
+                      "Shimmer: a big hall whose tail climbs in pitch. Set it with Shimmer and Shim. pitch.");
+    styleComboAttachment = std::make_unique<ComboAttachment> (state, "rvStyle", style);
+    addAndMakeVisible (style);
     styleAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvStyle"), [this] (float) { updateStyleButtons(); });
-    styleAttachment->sendInitialUpdate();
 
     editDecay.setTooltip ("Edit the Decay Rate EQ\nDouble-click in the view adds a blue band: it makes the reverb ring longer "
                           "(up) or shorter (down) around a frequency.");
@@ -91,8 +90,11 @@ ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p)
     addAndMakeVisible (analyzer);
 
     // four columns, five rows each
-    addSlider ("rvSpace", "Space", "Space\nThe size of the room and how long it rings, together: from a small ambience "
-                                   "(0.2 s) to a cathedral (10 s). The view shows the decay time it gives.");
+    auto& spaceRow = addSlider ("rvSpace", "Space", "Space\nThe size of the room and how long it rings, together: from a small "
+                                                    "ambience (0.2 s) to a cathedral (10 s). The view shows the decay time it gives. "
+                                                    "Click the word Space for rooms to jump to.");
+    spaceRow.label.addMouseListener (this, false);
+    spaceLabel = &spaceRow.label;
     addSlider ("rvDecay", "Decay", "Decay Rate\nMakes the reverb ring shorter or longer than Space sets: 25 % ... 400 %.");
     addSlider ("rvPredelay", "Predelay", "Predelay\nThe gap before the reverb starts. A little keeps the guitar clear in front.");
     addCombo ("rvPredelaySync", "Pre sync", syncItems, "Predelay sync\nLocks the predelay to the song tempo. Off = the Predelay time in ms.");
@@ -112,18 +114,87 @@ ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p)
                                        "stay clear. Up to 24 dB.");
     addSlider ("rvGateHold", "Gate hold", "Gate hold\nHow long the Auto Gate stays open after the playing stops.");
     addCombo ("rvGateSync", "Gate sync", syncItems, "Gate sync\nLocks the gate hold time to the song tempo. Off = Gate hold in ms.");
-    rows.push_back (nullptr);   // empty spot
+    shimmerRow = &addSlider ("rvShimmer", "Shimmer", "Shimmer (Shimmer style)\nHow much of the tail is pitched and fed back in, "
+                                                     "so it climbs higher and higher.");
 
-    addSlider ("rvInput", "Input", "Input level\nThe level going into the reverb section.");
+    auto& input = addSlider ("rvInput", "Input", "Input level\nThe level going into the reverb section. Alt+drag: the Output "
+                                                 "moves the other way, so the loudness stays.");
     addSlider ("rvInputPan", "Input pan", "Input pan\nLeft/right balance going into the reverb section.");
-    addSlider ("rvOutput", "Output", "Output level\nThe level coming out of the reverb section.");
+    auto& output = addSlider ("rvOutput", "Output", "Output level\nThe level coming out of the reverb section. Alt+drag: the "
+                                                    "Input moves the other way.");
+    link (input.slider, "rvOutput");
+    link (output.slider, "rvInput");
     addSlider ("rvOutputPan", "Output pan", "Output pan\nLeft/right balance coming out of the reverb section.");
-    rows.push_back (nullptr);
+    pitchRow = &addCombo ("rvShimmerPitch", "Shim. pitch", state.getParameter ("rvShimmerPitch")->getAllValueStrings(),
+                          "Shimmer pitch (Shimmer style)\nHow far the tail is pitched on every pass, in semitones. "
+                          "+12 = an octave up, +7 = a fifth.");
 
-    updateStyleButtons();
+    styleAttachment->sendInitialUpdate();
 }
 
 ReverbPage::~ReverbPage() = default;
+
+// Alt+drag on one slider moves the other one the opposite way (input and output level).
+void ReverbPage::link (juce::Slider& moved, const juce::String& otherId)
+{
+    auto* other = proc.state().getParameter (otherId);
+    moved.onDragStart = [&moved, other, this]
+    {
+        linkStart = { moved.getValue(), other->convertFrom0to1 (other->getValue()) };
+        linking = juce::ModifierKeys::currentModifiers.isAltDown();
+        if (linking)
+            other->beginChangeGesture();   // so the host and Undo see one gesture
+    };
+    moved.onValueChange = [&moved, other, this]
+    {
+        if (linking && juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+            other->setValueNotifyingHost (other->convertTo0to1 ((float) (linkStart.second - (moved.getValue() - linkStart.first))));
+    };
+    moved.onDragEnd = [other, this]
+    {
+        if (linking)
+            other->endChangeGesture();
+        linking = false;
+    };
+}
+
+void ReverbPage::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &freeze)
+    {
+        freezePressed = juce::Time::getMillisecondCounter();
+        freezeWasOn = ! freeze.getToggleState();   // the button has already switched on mouse down
+    }
+    else if (e.eventComponent == spaceLabel)
+        showSpaceMenu();
+}
+
+// A long press on Freeze (it switched on) freezes only while held.
+void ReverbPage::mouseUp (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &freeze && ! freezeWasOn && freeze.getToggleState()
+        && juce::Time::getMillisecondCounter() - freezePressed > 400)
+        freeze.setToggleState (false, juce::sendNotificationSync);
+}
+
+void ReverbPage::showSpaceMenu()
+{
+    juce::PopupMenu menu;
+    const char* names[] = { "Small ambience (0.2 s)", "Small room", "Room", "Studio", "Chamber", "Hall", "Large hall", "Church", "Cathedral (10 s)" };
+    const float values[] = { 0.0f, 15.0f, 28.0f, 38.0f, 48.0f, 60.0f, 72.0f, 85.0f, 100.0f };
+    for (int i = 0; i < 9; ++i)
+        menu.addItem (1 + i, names[i]);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (spaceLabel),
+                        [this, values] (int id)
+                        {
+                            if (id < 1)
+                                return;
+                            auto* p = proc.state().getParameter ("rvSpace");
+                            p->beginChangeGesture();
+                            p->setValueNotifyingHost (p->convertTo0to1 (values[id - 1]));
+                            p->endChangeGesture();
+                        });
+}
 
 ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
 {
@@ -134,6 +205,7 @@ ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::Stri
     row.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 22);
     row.slider.setTooltip (tip);
     row.sliderAttachment = std::make_unique<SliderAttachment> (proc.state(), id, row.slider);
+    row.slider.setParameter (*proc.state().getParameter (id));
     addAndMakeVisible (row.label);
     addAndMakeVisible (row.slider);
     return row;
@@ -164,17 +236,13 @@ juce::ToggleButton& ReverbPage::addToggle (juce::ToggleButton& b, const juce::St
 
 void ReverbPage::updateStyleButtons()
 {
-    const int style = (int) proc.state().getRawParameterValue ("rvStyle")->load();
-    for (int i = 0; i < 3; ++i)
+    // the Shimmer controls only work in the Shimmer style
+    const bool shimmer = (int) proc.state().getRawParameterValue ("rvStyle")->load() == tp::ReverbParams::shimmer;
+    for (auto* row : { shimmerRow, pitchRow })
     {
-        auto& b = styleButtons[(size_t) i];
-        if (i == style)
-            theme::primary (b);
-        else
-        {
-            b.setColour (juce::TextButton::buttonColourId, theme::panelLight);
-            b.setColour (juce::TextButton::textColourOffId, theme::text);
-        }
+        row->slider.setEnabled (shimmer);
+        row->combo.setEnabled (shimmer);
+        row->label.setAlpha (shimmer ? 1.0f : 0.45f);
     }
     for (auto* b : { &editDecay, &editPost })
     {
@@ -202,12 +270,8 @@ void ReverbPage::resized()
     auto h = header;   // left: on, style, switches; right: EQ choice and view options (about 1000 px in all)
     reverbOn.setBounds (h.removeFromLeft (90));
     h.removeFromLeft (8);
-    for (auto& b : styleButtons)
-    {
-        b.setBounds (h.removeFromLeft (72).reduced (0, 1));
-        h.removeFromLeft (4);
-    }
-    h.removeFromLeft (12);
+    style.setBounds (h.removeFromLeft (110).reduced (0, 2));
+    h.removeFromLeft (16);
     freeze.setBounds (h.removeFromLeft (74));
     gate.setBounds (h.removeFromLeft (96));
     lockMix.setBounds (h.removeFromLeft (92));

@@ -37,10 +37,11 @@ struct PostBand
     bool operator==(const PostBand&) const = default;
 };
 
-// Reverb parameters (PLAN.md section 17). Same feature set as FabFilter Pro-R 2, our own sound.
+// Reverb parameters (PLAN.md section 17). The feature set of FabFilter Pro-R 2 and more, our own sound.
 struct ReverbParams
 {
-    enum Style { modern = 0, vintage, plate };
+    // Modern, Vintage and Plate as in Pro-R 2; Chamber, Spring and Shimmer are extra.
+    enum Style { modern = 0, vintage, plate, chamber, spring, shimmer };
     static constexpr int decayBands = 6;
     static constexpr int postBands = 6;
 
@@ -62,12 +63,15 @@ struct ReverbParams
     float gateHoldMs = 300.0f;
     float inputDb = 0.0f, inputPan = 0.0f;     // before the section; pan -1 ... 1
     float outputDb = 0.0f, outputPan = 0.0f;   // after the section
+    float shimmerAmount = 0.5f;   // Shimmer style: 0 ... 1, how much of the tail is pitched on every pass
+    float shimmerPitch = 12.0f;   // Shimmer style: semitones, -12 ... +24
 
     bool operator==(const ReverbParams&) const = default;
 };
 
-// Algorithmic reverb. Stereo in, stereo out, no latency. Two feedback delay networks of 8 lines (one per side).
-// Every line has a 10-band octave EQ in its loop, set from the target decay time per frequency.
+// Algorithmic reverb. Stereo in, stereo out, no latency. Two feedback delay networks of 8 lines (one per side);
+// Vintage uses a figure-eight tank, Spring two springs per side. Every loop has a 10-band octave EQ, set from the
+// target decay time per frequency.
 class ReverbEngine
 {
 public:
