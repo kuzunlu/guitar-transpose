@@ -77,3 +77,13 @@ One line per decision, newest last. Numbers are in `docs/RESULTS.md`.
 - 2026-12-02 — Delay pitch shifter: two heads with an 8 ms crossfade that starts where the waveform matches. The plain sin^2 two-head shifter measured 420 Hz for a 440 Hz echo (25 Hz flutter at the crossovers).
 - 2026-12-02 — Delay oversampling: linear-phase FIR stages (79, 23, 15 taps), the first one closed below half the normal rate. Minimum-phase IIR halfbands would add less delay, but their delay changes with frequency, and in a loop every repeat would smear more.
 - 2026-12-02 — Delay extras (user): safety limiter (on by default), Trails (off by default, so the old behaviour stays), section presets, section meters, reverb modulation, tail length.
+- 2026-12-03 — Live mode uses our own engine (`tp::LiveEngine`, PLAN 5.6.6) instead of Signalsmith with 40 ms blocks. Latency 2 ms down, 7 ms up. User: "make the transposer better".
+- 2026-12-03 — Live engine measures every 128 samples with a 2x padded FFT (the reference: 32 and 4x). Measured: the same or better scores at a quarter of the CPU.
+- 2026-12-03 — Live engine fits neighbouring partials together and turns the predicted phase with the smoothed frequency from the window centre to now. Chord wobble halves against the reference.
+- 2026-12-03 — Two causality bugs fixed in `reference/tp_ref.py` (up-shift crossfade read unarrived samples; the quiet decision looked one block ahead). The C++ varispeed now equals the reference within -131 dB.
+- 2026-12-03 — Studio mode: only quality counts, any latency is fine (user). Tone match (correct the pickup/body tone shape that a shifter moves) is planned next (user: "transposed guitars sound flubby").
+- 2026-12-03 — Tone match is a fixed EQ set by parameters (Tone match, Pickup, Resonance); Learn sets Pickup and Resonance once from about 20 s of playing and then stops (user: results must settle down and be deterministic). Old projects and presets load it at 0 %.
+- 2026-12-03 — The Studio transpose is an offline render of a recorded DI file (user: "does not have to be real time"; chose "render a file" over capturing in the plugin). Engine: the reference's offline engine, ported. A fourth tab, Studio render; results go to Documents/Kursat/Guitar Tools/Renders.
+- 2026-12-03 — The varispeed moved to `core/src/Varispeed.h`, shared by the Live and the Studio engine.
+- 2026-12-03 — Transpose always uses the Live engine; the Mode switch only changes the Doubler (user). Signalsmith, the old real-time Studio engine, was 19 cents sharp on a low E at -2 st. The best-quality transpose is the Studio render tab.
+- 2026-12-03 — The Studio render's output folder is chosen on its tab ("Save to", user) and kept in the shared settings file.

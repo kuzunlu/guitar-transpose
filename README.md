@@ -1,8 +1,8 @@
 # Guitar Tools
 
-A VST3 plugin for guitar by Kursat, made for Ableton Live on Windows. Three sections, in this order (a Delay is coming):
+A VST3 plugin for guitar by Kursat, made for Ableton Live on Windows. Four sections, in this order:
 
-- **Transpose (beta)**: shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string guitar.
+- **Transpose (beta)**: shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string guitar. Live: 2 ms of delay for down-shifts, 7 ms up. **Tone match** puts back the pickup's tone peak that a shift moves (press Learn and play for 20 s). For recorded tracks, the **Studio render** tab transposes a DI file with the best quality (not real time) and you drag the result back into Ableton.
 - **Doubler**: turns one take into a real-sounding double (or quad) track. It is not a widener or a delayed copy. Every take plays each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player recording the part again. The original is take 1 and moves too, so no take is always first.
 - **Delay**: the features of FabFilter Timeless 3 and Soundtoys EchoBoy, our own sound: Single, Dual, Ping-Pong and Rhythm modes, tempo sync, tape or fade time changes, feedback up to 200 %, cross feedback, groove, feel, accent, 16 taps with patterns, 33 echo styles with a style editor (saturation, wobble, flutter, diffusion, tone EQ, noise), six filters in the loop, 2x/4x/8x oversampled saturation, lo-fi, dynamics, pitch, reverse, freeze, ducking, trails, section presets, and modulation (4 XLFOs, 2 envelopes, 2 followers, 2 MIDI sources, 6 XY pads, 24 slots). A switch puts it before or after the Reverb.
 - **Reverb**: every feature of FabFilter Pro-R 2 (except surround) and more, our own sound: six styles (Modern, Vintage, Plate, and extra Chamber, Spring and Shimmer), Space, Decay Rate, Predelay, Character, Thickness, Distance, Brightness, Width, a 6-band Decay Rate EQ, a 6-band Post EQ, Ducking, Auto Gate, Freeze, and IR import (drop an impulse response on the window).
@@ -18,8 +18,8 @@ Download the setup .exe from [Releases](https://github.com/kuzunlu/guitar-transp
 1. Put Guitar Tools on a **stereo** track, after your amp sim.
 2. Tick **Doubler**. Takes = 2 (double) is the main feature; 4 (quad) is beta.
 3. Press **New takes** until you like it. Hover over any control for help.
-4. For recorded tracks, set **Mode** to **Studio**: it listens ahead (about 0.7 s, Ableton makes up for it), finds every pick,
-   lets takes come early as well as late, and gives the copies new overtone detail.
+4. For recorded tracks, set **Mode** to **Studio** (it changes only the Doubler): it listens ahead (about 0.7 s, Ableton
+   makes up for it), finds every pick, lets takes come early as well as late, and gives the copies new overtone detail.
 
 The window shows a **Stage** (one speaker per take, how late it plays and its pitch), the **Takes** (the last 3 seconds of every take; each pick is blue when that take came early, orange when late) and a **Mono** strip (does it hold up when summed to mono).
 
@@ -28,7 +28,9 @@ The window shows a **Stage** (one speaker per take, how late it plays and its pi
 - The sound engines are first built and tested in Python + NumPy, in `reference/`. These files are the spec for the C++ code in `core/`.
 - The doubler is in C++ (`core/src/DoublerEngine.cpp`, Studio parts in `core/src/DoublerStudio.cpp`).
 - The reverb is in C++ only (`core/src/ReverbEngine.cpp`): a feedback network is too slow to tune in Python. Its tests measure the decay per octave.
-- Transpose uses the Signalsmith Stretch library as a temporary engine.
+- Transpose is in C++: the Live engine (`core/src/LiveEngine.cpp`, predicted partials + varispeed), the Studio
+  render engine (`core/src/OfflineEngine.cpp`) and Tone match (`core/src/ToneMatch.cpp`). `tools/render` and
+  `tools/eval/compare.py` score them against the Python reference.
 
 The full plan is in [PLAN.md](PLAN.md). Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md), measured numbers in [docs/RESULTS.md](docs/RESULTS.md).
 

@@ -6,11 +6,24 @@
 #include "DoublerView.h"
 #include "PluginProcessor.h"
 #include "ReverbPage.h"
+#include "StudioPage.h"
 #include "Theme.h"
 #include "Toolbar.h"
 
 // The plugin's window at its normal size (1080 x 740). Tabs, in the order the sound goes through the sections.
 // Tab 1: Transpose and Doubler, with the doubler's picture. Tab 2: Delay. Tab 3: Reverb.
+// Learn (Tone match): listens to about 20 s of playing, sets Pickup and Resonance once, then stops listening.
+class LearnButton final : public juce::TextButton, private juce::Timer
+{
+public:
+    explicit LearnButton (TransposeProcessor& p);
+
+private:
+    void clicked() override;
+    void timerCallback() override;
+    TransposeProcessor& proc;
+};
+
 class MainView final : public juce::Component, public juce::FileDragAndDropTarget, private juce::ChangeListener
 {
 public:
@@ -53,6 +66,7 @@ private:
     juce::Label modeLabel, takesLabel;
     juce::ComboBox mode, takes;
     juce::TextButton newTakesButton { "New takes" };
+    LearnButton learnButton { proc };
     juce::ToggleButton doublerViewOn { "View" };
     std::unique_ptr<juce::ParameterAttachment> doublerViewAttachment;
     std::vector<std::unique_ptr<Row>> transposeRows, doublerRows;
@@ -67,6 +81,7 @@ private:
     juce::TabbedButtonBar tabs { juce::TabbedButtonBar::TabsAtTop };
     ReverbPage reverbPage;
     DelayPage delayPage;
+    StudioPage studioPage;
     Toolbar toolbar;
     OutputMeter meter;
 

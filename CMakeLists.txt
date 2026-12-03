@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(TransposePlugin VERSION 0.3.1 LANGUAGES C CXX)
+project(TransposePlugin VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,7 @@ FetchContent_MakeAvailable(signalsmith-linear signalsmith-stretch)
 
 add_subdirectory(core)
 add_subdirectory(plugin)
+add_subdirectory(tools/render)
 
 option(TP_BUILD_TESTS "Build the tp_core unit tests" ON)
 if(TP_BUILD_TESTS)

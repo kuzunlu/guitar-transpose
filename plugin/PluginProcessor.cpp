@@ -22,6 +22,9 @@ TransposeProcessor::TransposeProcessor()
     mixParam = params.getRawParameterValue ("mix");
     outputParam = params.getRawParameterValue ("output");
     transposeOnParam = params.getRawParameterValue ("transposeOn");
+    toneMatchParam = params.getRawParameterValue ("toneMatch");
+    pickupFreqParam = params.getRawParameterValue ("pickupFreq");
+    pickupResParam = params.getRawParameterValue ("pickupRes");
 
     doublerOnParam = params.getRawParameterValue ("doubler");
     takesParam = params.getRawParameterValue ("takes");
@@ -96,6 +99,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
         std::make_unique<AudioParameterBool> (ParameterID { "bypass", 4 }, "Bypass", false),
         std::make_unique<AudioParameterBool> (ParameterID { "safetyLimiter", 5 }, "Safety Limiter", true,
                                               AudioParameterBoolAttributes().withAutomatable (false)),
+
+        // Tone match (PLAN 6): puts back the pickup's peak that the shift moved. Projects and presets saved before
+        // it existed load with it at 0 (setStateInformation, Presets::load), so they keep their sound.
+        std::make_unique<AudioParameterFloat> (ParameterID { "toneMatch", 6 }, "Tone Match", NormalisableRange<float> (0.0f, 100.0f, 0.1f), 100.0f,
+                                               AudioParameterFloatAttributes().withLabel ("%")),
+        std::make_unique<AudioParameterFloat> (ParameterID { "pickupFreq", 6 }, "Pickup Freq",
+                                               NormalisableRange<float> (1000.0f, 9000.0f, 1.0f, 0.5f), 3500.0f,
+                                               AudioParameterFloatAttributes().withLabel ("Hz")),
+        std::make_unique<AudioParameterFloat> (ParameterID { "pickupRes", 6 }, "Pickup Resonance",
+                                               NormalisableRange<float> (0.4f, 6.0f, 0.01f, 0.5f), 1.2f),
     };
     ReverbSection::addParameters (layout);
     DelaySection::addParameters (layout);
@@ -128,20 +141,14 @@ tp::DoublerParams TransposeProcessor::doublerParams() const
     return p;
 }
 
-tp::Engine& TransposeProcessor::engineFor (int mode)
-{
-    return mode == studio ? static_cast<tp::Engine&> (studioEngine) : static_cast<tp::Engine&> (liveEngine);
-}
-
 void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     const int channels = getTotalNumOutputChannels();
 
     liveEngine.prepare (sampleRate, samplesPerBlock, channels);
-    studioEngine.prepare (sampleRate, samplesPerBlock, channels);
 
-    // room for the slowest engine
-    dryDelay.prepare (channels, std::max (liveEngine.latencySamples(), studioEngine.latencySamples()));
+    // room for the engine's up-shift latency (7 ms at every rate)
+    dryDelay.prepare (channels, std::max (liveEngine.latencySamples(), (int) std::ceil (0.01 * sampleRate)));
     dryBuffer.setSize (channels, samplesPerBlock, false, false, true);
 
     wetAmount.reset (sampleRate, smoothingSeconds);
@@ -149,6 +156,8 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outputParam->load()));
 
     doubler.prepare (sampleRate, samplesPerBlock, channels);
+    toneMatch.prepare (sampleRate, channels);
+    learner.prepare (sampleRate);
     doubler.setParams (doublerParams());
     doublerBypass.prepare (channels, doubler.latencySamples (true)); // room for Studio
     doublerBypass.setDelay (doubler.latencySamples());
@@ -171,7 +180,6 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 void TransposeProcessor::releaseResources()
 {
     liveEngine.reset();
-    studioEngine.reset();
     dryDelay.reset();
     doubler.reset();
     doublerBypass.reset();
@@ -181,7 +189,7 @@ void TransposeProcessor::releaseResources()
 
 void TransposeProcessor::updateLatency()
 {
-    const int transposeLatency = engineFor (currentMode).latencySamples();
+    const int transposeLatency = liveEngine.latencySamples();
     dryDelay.setDelay (transposeLatency);
 
     doublerBypass.setDelay (doubler.latencySamples());
@@ -213,13 +221,16 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     for (auto ch = getTotalNumInputChannels(); ch < channels; ++ch)
         buffer.clear (ch, 0, numSamples);
     peak (sectionLevels[levelTranspose].in, buffer, numSamples);
+    if (learner.listening())   // Learn (Tone match) listens to the guitar as it comes in
+        learner.push (buffer.getArrayOfReadPointers(), getTotalNumInputChannels(), numSamples);
 
-    // A mode change swaps engines and changes the latency. It may click; it is not a playing control.
+    // The Mode switch picks the Doubler's engine and changes the latency. It may click; it is not a playing control.
+    // (Transpose always uses its Live engine: the old Studio engine, Signalsmith, was out of tune on low notes. The
+    // best-quality transpose is the Studio render tab.)
     const int mode = static_cast<int> (modeParam->load());
     if (mode != currentMode)
     {
         currentMode = mode;
-        engineFor (currentMode).reset();
         updateLatency();
     }
 
@@ -227,7 +238,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     const int cents = static_cast<int> (fineParam->load());
     const double ratio = std::pow (2.0, (semitones + cents / 100.0) / 12.0);
 
-    auto& engine = engineFor (currentMode);
+    auto& engine = liveEngine;
     engine.setRatio (ratio);
     doubler.setParams (doublerParams()); // before updateLatency: the doubler's latency follows the Mode too
     updateLatency(); // some engines need more delay for up-shifts
@@ -242,6 +253,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (transposeWanted && ! transposeRunning)
     {
         engine.reset();
+        toneMatch.reset();
         transposeRunning = true;
         transposeWarmup = engine.latencySamples();
     }
@@ -255,6 +267,8 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (transposeRunning)
     {
         engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), numSamples);
+        toneMatch.setParams (ratio, toneMatchParam->load() / 100.0, pickupFreqParam->load(), pickupResParam->load());
+        toneMatch.process (buffer.getArrayOfWritePointers(), numSamples);
         transposeWarmup -= numSamples;
     }
 
@@ -467,6 +481,12 @@ void TransposeProcessor::setStateInformation (const void* data, int sizeInBytes)
             const auto links = tree.getChildWithName ("MIDI");
             midi.fromTree (links);
             tree.removeChild (links, nullptr);
+            if (! tree.getChildWithProperty ("id", "toneMatch").isValid())   // saved before Tone match: keep its sound
+            {
+                juce::ValueTree off ("PARAM");
+                off.setProperty ("id", "toneMatch", nullptr).setProperty ("value", 0.0f, nullptr);
+                tree.appendChild (off, nullptr);
+            }
             params.replaceState (tree);
             undoHistory.clear();
         }

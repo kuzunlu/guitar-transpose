@@ -260,6 +260,13 @@ int main (int argc, char* argv[])
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("reverb-mod.png"));
 
+    // the Studio render tab, before a file is dropped
+    set (proc, "transpose", -2.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (3);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("studio-render.png"));
+
     editor.reset();
     irCheck (proc, outDir);
     return 0;

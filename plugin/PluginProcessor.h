@@ -4,14 +4,16 @@
 
 #include "tp/DelayLine.h"
 #include "tp/DoublerEngine.h"
+#include "tp/LiveEngine.h"
 #include "tp/SafetyLimiter.h"
-#include "tp/SignalsmithEngine.h"
+#include "tp/ToneMatch.h"
 
 #include "History.h"
 #include "MidiLearn.h"
 #include "Presets.h"
 #include "DelaySection.h"
 #include "ReverbSection.h"
+#include "StudioRender.h"
 
 class TransposeProcessor final : public juce::AudioProcessor
 {
@@ -50,6 +52,8 @@ public:
     ReverbSection& reverbSection() { return reverb; }
     DelaySection& delaySection() { return delay; }
     History& history() { return undoHistory; }
+    tp::ToneLearner& toneLearner() { return learner; }
+    StudioRender& studioRender() { return render; }
     MidiLearn& midiLearn() { return midi; }
     Presets& presets() { return presetStore; }
 
@@ -89,7 +93,6 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     static std::unique_ptr<juce::AudioParameterFloat> percent (const juce::String& id, const juce::String& name, float defaultValue);
     tp::DoublerParams doublerParams() const;
-    tp::Engine& engineFor (int mode);
     void updateLatency();
 
     juce::AudioProcessorValueTreeState params;
@@ -125,9 +128,15 @@ private:
     tp::SafetyLimiter limiter;
     juce::AudioProcessorParameter* bypassParam = nullptr;
 
-    tp::SignalsmithEngine liveEngine { tp::SignalsmithEngine::Preset::LowLatency };
-    tp::SignalsmithEngine studioEngine { tp::SignalsmithEngine::Preset::Studio };
+    tp::LiveEngine liveEngine;
     int currentMode = live;
+
+    tp::ToneMatch toneMatch;      // after the transpose engine (PLAN 6)
+    tp::ToneLearner learner;
+    StudioRender render;          // Studio render tab (PLAN 5.8)
+    std::atomic<float>* toneMatchParam = nullptr;
+    std::atomic<float>* pickupFreqParam = nullptr;
+    std::atomic<float>* pickupResParam = nullptr;
 
     tp::DelayLine dryDelay;
     juce::AudioBuffer<float> dryBuffer;

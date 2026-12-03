@@ -154,6 +154,116 @@ TEST_CASE("Plugin: the order switch puts the Delay before or after the Reverb")
     }
 }
 
+TEST_CASE("Plugin: Live transpose is 2 ms late down, 7 ms up, and in tune (in both Modes)")
+{
+    const float mode = GENERATE(0.0f, 1.0f);   // Mode only changes the Doubler
+    for (float semitones : { -2.0f, -5.0f, 3.0f })
+    {
+        Plugin p;
+        p.set("mode", mode);
+        p.set("transpose", semitones);
+        std::vector<float> x((size_t) (p.fs * 2.0));
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = 0.3f * (float) std::sin(2.0 * juce::MathConstants<double>::pi * 196.0 * (double) i / p.fs);
+        const auto out = p.run(x);
+        // the transpose engine's latency plus the doubler's fixed 12 samples (PLAN 16)
+        if (mode == 0.0f)
+            CHECK(p.proc->getLatencySamples() == (semitones > 0 ? 336 : 96) + 12);
+
+        double first = -1.0, last = -1.0;
+        int count = 0;
+        const float* y = out.getReadPointer(1);   // the right side: the same as the left
+        for (int i = (int) p.fs; i < (int) (p.fs * 1.8); ++i)
+            if (y[i - 1] < 0.0f && y[i] >= 0.0f)
+            {
+                const double t = (i - 1) + y[i - 1] / (double) (y[i - 1] - y[i]);
+                if (first < 0.0)
+                    first = t;
+                last = t;
+                ++count;
+            }
+        const double freq = (count - 1) * p.fs / (last - first);
+        const double cents = 1200.0 * std::log2(freq / (196.0 * std::pow(2.0, semitones / 12.0)));
+        INFO(semitones << " st: " << freq << " Hz, " << cents << " cents");
+        CHECK(std::abs(cents) < 1.0);
+        CHECK(finite(out));
+    }
+}
+
+TEST_CASE("Plugin: Studio render turns a recorded DI file into a transposed one, lined up with it")
+{
+    Plugin p;
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("GuitarToolsRenderTests");
+    folder.deleteRecursively();
+    folder.createDirectory();
+    auto& job = p.proc->studioRender();
+    job.folderOverride = folder;
+
+    // a mono DI: one plucked note
+    const double fs = 48000.0;
+    juce::AudioBuffer<float> di(1, (int) (fs * 2.0));
+    di.clear();
+    for (int i = (int) (0.5 * fs); i < di.getNumSamples(); ++i)
+    {
+        const double t = i / fs - 0.5;
+        di.setSample(0, i, (float) (0.4 * std::exp(-2.0 * t) * std::sin(2.0 * juce::MathConstants<double>::pi * 110.0 * t)));
+    }
+    const auto source = folder.getChildFile("My DI.wav");
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream>(source);
+        auto writer = wav.createWriterFor(stream, juce::AudioFormatWriterOptions{}.withSampleRate(fs).withNumChannels(1).withBitsPerSample(24));
+        REQUIRE(writer != nullptr);
+        writer->writeFromAudioSampleBuffer(di, 0, di.getNumSamples());
+    }
+
+    REQUIRE(job.start(source, { -2.0, 0.0, 3500.0, 1.2 }));
+    CHECK_FALSE(job.start(source, { -2.0, 0.0, 3500.0, 1.2 }));   // one at a time
+    for (int i = 0; i < 600 && job.running(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    REQUIRE_FALSE(job.running());
+    INFO(job.error());
+    REQUIRE(job.result().existsAsFile());
+    CHECK(job.result().getFileName() == "My DI -2 st.wav");
+    CHECK(job.result().isAChildOf(folder));
+
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(job.result()));
+    REQUIRE(reader != nullptr);
+    CHECK(reader->lengthInSamples == di.getNumSamples());
+    CHECK(reader->numChannels == 1);
+    CHECK(reader->sampleRate == fs);
+    juce::AudioBuffer<float> out(1, (int) reader->lengthInSamples);
+    reader->read(&out, 0, out.getNumSamples(), 0, true, false);
+    // in tune (zero crossings) and nothing before the note
+    double first = -1.0, last = -1.0;
+    int count = 0;
+    for (int i = (int) (0.8 * fs); i < (int) (1.6 * fs); ++i)
+        if (out.getSample(0, i - 1) < 0.0f && out.getSample(0, i) >= 0.0f)
+        {
+            const double t = (i - 1) + out.getSample(0, i - 1) / (double) (out.getSample(0, i - 1) - out.getSample(0, i));
+            if (first < 0.0)
+                first = t;
+            last = t;
+            ++count;
+        }
+    const double cents = 1200.0 * std::log2((count - 1) * fs / (last - first) / (110.0 * std::pow(2.0, -2.0 / 12.0)));
+    INFO(cents << " cents");
+    CHECK(std::abs(cents) < 1.0);
+    CHECK(out.getMagnitude(0, 0, (int) (0.49 * fs)) < 1e-3f);
+
+    // a file that is not audio
+    const auto text = folder.getChildFile("notes.wav");
+    text.replaceWithText("not audio");
+    REQUIRE(job.start(text, { -2.0, 0.0, 3500.0, 1.2 }));
+    for (int i = 0; i < 100 && job.running(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(job.error().isNotEmpty());
+    CHECK_FALSE(job.result().existsAsFile());
+    folder.deleteRecursively();
+}
+
 TEST_CASE("Plugin: Trails let the echoes and the room ring out when a section is switched off or bypassed")
 {
     const bool useBypass = GENERATE(false, true);
@@ -176,6 +286,7 @@ TEST_CASE("Plugin: Trails let the echoes and the room ring out when a section is
                 p.set("rvMix", 50.0f);
                 p.set("rvTrails", trails ? 1.0f : 0.0f);
             }
+            p.run(std::vector<float>((size_t) (p.fs * 0.1), 0.0f));   // a section switched on fades in first
             p.run(impulse(0.05, p.fs));
             // switch it off (or bypass the plugin) right after the note
             if (useBypass)
@@ -372,9 +483,71 @@ TEST_CASE("Plugin: a project saved by 0.2.0 (no Delay settings) opens with the D
     CHECK(p.get("delayOn") == 0.0f);
     CHECK(p.get("dlTime") == 375.0f);
     CHECK(p.get("safetyLimiter") == 1.0f);
+    CHECK(p.get("toneMatch") == 0.0f);   // saved before Tone match: it keeps its sound
     CHECK(p.proc->delaySection().slotSource(0) == 0);
     const auto out = p.run(noise(0.5, p.fs));
     CHECK(finite(out));
+}
+
+TEST_CASE("Plugin: Tone match is a fixed EQ, old presets load without it, and Learn sets the pickup once")
+{
+    std::vector<float> x((size_t) (48000 * 1.5));
+    for (size_t i = 0; i < x.size(); ++i)   // a few overtones of a held note
+        for (int k = 1; k <= 12; ++k)
+            x[i] += 0.3f / (float) k * (float) std::sin(2.0 * juce::MathConstants<double>::pi * 110.0 * k * (double) i / 48000.0);
+
+    SECTION("the same settings always give the same sound; 0 % leaves it alone")
+    {
+        auto render = [&x](float amount)
+        {
+            Plugin p;
+            p.set("transpose", -3.0f);
+            p.set("toneMatch", amount);
+            return p.run(x);
+        };
+        const auto a = render(100.0f), b = render(100.0f), off = render(0.0f);
+        double diff = 0.0, change = 0.0;
+        for (int i = 0; i < a.getNumSamples(); ++i)
+        {
+            diff = std::max(diff, (double) std::abs(a.getSample(0, i) - b.getSample(0, i)));
+            change = std::max(change, (double) std::abs(a.getSample(0, i) - off.getSample(0, i)));
+        }
+        CHECK(diff == 0.0);
+        CHECK(change > 1e-3);   // and it does something
+    }
+    SECTION("a preset saved before Tone match loads with it off")
+    {
+        Plugin p;
+        const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("GuitarToolsPluginTests");
+        folder.deleteRecursively();
+        p.proc->presets().folderOverride = folder;
+        juce::XmlElement root("GuitarToolsPreset");
+        root.setAttribute("name", "Old");
+        auto* tree = root.createNewChildElement("TransposeState");
+        auto* e = tree->createNewChildElement("PARAM");
+        e->setAttribute("id", "transpose");
+        e->setAttribute("value", -2.0);
+        const auto file = folder.getChildFile("User").getChildFile("Old.gtpreset");
+        file.getParentDirectory().createDirectory();
+        REQUIRE(root.writeTo(file));
+        REQUIRE(p.proc->presets().load(file));
+        CHECK(p.get("transpose") == -2.0f);
+        CHECK(p.get("toneMatch") == 0.0f);
+        folder.deleteRecursively();
+    }
+    SECTION("Learn listens, sets Pickup and Resonance, and then stops")
+    {
+        Plugin p;
+        auto& learner = p.proc->toneLearner();
+        learner.start();
+        CHECK(learner.listening());
+        std::vector<float> long_((size_t) (48000 * 22.0));
+        for (size_t i = 0; i < long_.size(); ++i)
+            long_[i] = x[i % x.size()];
+        p.run(long_);
+        CHECK(learner.done());
+        CHECK(learner.result().ok);
+    }
 }
 
 TEST_CASE("Plugin: section presets change only their own section")

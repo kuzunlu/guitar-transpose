@@ -2,10 +2,13 @@ add_executable(tp_tests
     DelayEngineTests.cpp
     DelayLineTests.cpp
     DoublerEngineTests.cpp
+    LiveEngineTests.cpp
     ModulationTests.cpp
+    OfflineEngineTests.cpp
     RatesTests.cpp
     ReverbEngineTests.cpp
-    SignalsmithEngineTests.cpp)
+    SignalsmithEngineTests.cpp
+    ToneMatchTests.cpp)
 
 target_link_libraries(tp_tests PRIVATE tp_core Catch2::Catch2WithMain)
 # white-box tests of tp_core's internal parts (core/src)
@@ -37,6 +40,8 @@ target_sources(tp_plugin_tests PRIVATE
     ${PLUGIN_DIR}/MidiLearn.cpp
     ${PLUGIN_DIR}/Presets.cpp
     ${PLUGIN_DIR}/IrImport.cpp
+    ${PLUGIN_DIR}/StudioPage.cpp
+    ${PLUGIN_DIR}/StudioRender.cpp
     ${PLUGIN_DIR}/Toolbar.cpp)
 target_include_directories(tp_plugin_tests PRIVATE ${PLUGIN_DIR})
 target_compile_definitions(tp_plugin_tests PRIVATE

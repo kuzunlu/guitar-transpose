@@ -156,6 +156,12 @@ bool Presets::load (const juce::File& file)
     if (state.getRawParameterValue ("dlLockMix")->load() > 0.5f)
         keep ("dlMix");
 
+    if (! tree.getChildWithProperty ("id", "toneMatch").isValid())   // saved before Tone match: keep its sound
+    {
+        juce::ValueTree off ("PARAM");
+        off.setProperty ("id", "toneMatch", nullptr).setProperty ("value", 0.0f, nullptr);
+        tree.appendChild (off, nullptr);
+    }
     tree.setProperty (nameProperty, xml->getStringAttribute ("name", file.getFileNameWithoutExtension()), nullptr);
     state.replaceState (tree);
     currentFile = file;

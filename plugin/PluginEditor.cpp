@@ -93,7 +93,7 @@ bool GuitarToolsEditor::keyPressed (const juce::KeyPress& key)
 
 MainView::MainView (TransposeProcessor& p)
     : proc (p), view (p), transposeMeter (p, TransposeProcessor::levelTranspose), doublerMeter (p, TransposeProcessor::levelDoubler),
-      reverbPage (p), delayPage (p), toolbar (p), meter (p)
+      reverbPage (p), delayPage (p), studioPage (p), toolbar (p), meter (p)
 {
     setLookAndFeel (&lnf);
     tooltips.setLookAndFeel (&lnf);
@@ -101,7 +101,7 @@ MainView::MainView (TransposeProcessor& p)
 
     // --- Transpose ---
     transposeOn.setTooltip ("Transpose on/off\nShifts the guitar up or down in pitch, so you can play in a lower tuning "
-                            "without retuning. Beta: Live mode is a temporary engine (about 40 ms late, Ableton makes up for it).");
+                            "without retuning. Live mode is 2 ms late for down-shifts, 7 ms for up-shifts.");
     transposeOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, "transposeOn", transposeOn);
     addAndMakeVisible (transposeOn);
 
@@ -109,15 +109,25 @@ MainView::MainView (TransposeProcessor& p)
     addRow (transposeRows, "fine", "Fine", "Fine\nA small extra shift in cents (100 cents = 1 semitone).");
     addRow (transposeRows, "mix", "Mix", "Mix\n100 % = only the shifted guitar. Lower values blend in the original.");
     addRow (transposeRows, "output", "Output", "Output\nVolume after the transpose section.");
+    addRow (transposeRows, "toneMatch", "Tone match",
+            "Tone match\nA shifter moves the pickup's tone peak down with the notes, which sounds dull and woolly. On a "
+            "guitar that is really tuned down, that peak stays where it is. This puts it back (a fixed EQ: the same "
+            "settings always sound the same). 0 % = off.");
+    addRow (transposeRows, "pickupFreq", "Pickup", "Pickup\nWhere your pickup's tone peak is (Hz). Learn sets it for you.");
+    addRow (transposeRows, "pickupRes", "Resonance", "Resonance\nHow sharp your pickup's tone peak is. Learn sets it for you.");
+    learnButton.setTooltip ("Learn\nPlay for about 20 seconds: single notes and chords all over the neck, with the "
+                            "pickup you use. It then sets Pickup and Resonance once and stops listening. Click again to stop early.");
+    addAndMakeVisible (learnButton);
 
     modeLabel.setText ("Mode", juce::dontSendNotification);
     modeLabel.setColour (juce::Label::textColourId, theme::textDim);
     addAndMakeVisible (modeLabel);
     mode.addItemList ({ "Live", "Studio" }, 1);
-    mode.setTooltip ("Mode (Transpose and Doubler)\nLive: for playing, small delay. Studio: better sound, for recorded "
-                     "tracks. Transpose adds about 120 ms of delay, the Doubler about 0.7 s: it listens ahead to find "
-                     "every pick, lets takes come early as well as late, and gives the copies new overtone detail. "
-                     "Ableton makes up for the delay on playback.");
+    mode.setTooltip ("Mode (Doubler)\nLive: for playing, small delay. Studio: for recorded tracks; the Doubler adds about "
+                     "0.7 s of delay: it listens ahead to find every pick, lets takes come early as well as late, and gives "
+                     "the copies new overtone detail. Ableton makes up for the delay on playback.\n"
+                     "Transpose always plays with 2 ms of delay (7 ms up). For the best-quality transpose of a recorded "
+                     "track, use the Studio render tab.");
     modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, "mode", mode);
     addAndMakeVisible (mode);
 
@@ -181,13 +191,17 @@ MainView::MainView (TransposeProcessor& p)
     addAndMakeVisible (doublerMeter);
     addChildComponent (reverbPage);
     addChildComponent (delayPage);
+    addChildComponent (studioPage);
 
     tabs.addTab ("Transpose & Doubler", theme::panel, -1);
     tabs.addTab ("Delay", theme::panel, -1);
     tabs.addTab ("Reverb", theme::panel, -1);
+    tabs.addTab ("Studio render", theme::panel, -1);
     tabs.getTabButton (0)->setTooltip ("Transpose & Doubler\nThe first two sections: pitch shift, then the double or quad takes.");
     tabs.getTabButton (1)->setTooltip ("Delay\nEchoes: four modes, 33 styles, taps and rhythm patterns, filters, effects and modulation.");
     tabs.getTabButton (2)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
+    tabs.getTabButton (3)->setTooltip ("Studio render\nTranspose a recorded DI track with the best quality (not real time), "
+                                       "then drag the result back into Ableton.");
     tabs.setCurrentTabIndex (0);
     tabs.addChangeListener (this);
     addAndMakeVisible (tabs);
@@ -260,12 +274,20 @@ void MainView::changeListenerCallback (juce::ChangeBroadcaster*)
 
 bool MainView::isInterestedInFileDrag (const juce::StringArray& files)
 {
-    return files.size() == 1 && IrImport::isImpulseFile (files[0]);
+    return files.size() == 1 && (IrImport::isImpulseFile (files[0]) || StudioRender::isAudioFile (files[0]));
 }
 
-// An impulse response dropped on the window sets the reverb (and shows its tab).
+// A file dropped on the Studio render tab is the DI to render. Elsewhere, an impulse response sets the reverb
+// (and shows its tab).
 void MainView::filesDropped (const juce::StringArray& files, int, int)
 {
+    if (tabs.getCurrentTabIndex() == 3)
+    {
+        studioPage.setSource (juce::File (files[0]));
+        return;
+    }
+    if (! IrImport::isImpulseFile (files[0]))
+        return;
     toolbar.importIr (juce::File (files[0]));
     tabs.setCurrentTabIndex (2);
 }
@@ -275,7 +297,7 @@ void MainView::showTab (int tab)
 {
     for (auto* c : getChildren())
         if (c != &tabs && c != &tooltips && c != &toolbar && c != &meter)
-            c->setVisible (c == &reverbPage ? tab == 2 : c == &delayPage ? tab == 1 : tab == 0);
+            c->setVisible (c == &reverbPage ? tab == 2 : c == &delayPage ? tab == 1 : c == &studioPage ? tab == 3 : tab == 0);
     repaint();
 }
 
@@ -317,7 +339,8 @@ void MainView::resized()
     r.removeFromTop (8);
     reverbPage.setBounds (r.withTrimmedBottom (12));
     delayPage.setBounds (r.withTrimmedBottom (8));
-    auto top = r.removeFromTop (272);
+    studioPage.setBounds (r.withTrimmedBottom (12));
+    auto top = r.removeFromTop (340);
     r.removeFromTop (12);
     view.setBounds (r.withTrimmedBottom (12));
 
@@ -335,6 +358,11 @@ void MainView::resized()
     modeLabel.setBounds (modeRow.removeFromLeft (100));
     mode.setBounds (modeRow.removeFromLeft (140).reduced (0, 4));
     layoutRows (transposeRows, 2, 2, t.removeFromTop (rowHeight * 2), 1);   // Mix, Output
+    auto toneRow = t.removeFromTop (rowHeight);
+    learnButton.setBounds (toneRow.removeFromRight (80).reduced (0, 5));
+    toneRow.removeFromRight (8);
+    layoutRows (transposeRows, 4, 1, toneRow, 1);                             // Tone match
+    layoutRows (transposeRows, 5, 2, t.removeFromTop (rowHeight * 2), 1);   // Pickup, Resonance
 
     auto d = doublerPanel.reduced (14, 12);
     auto head = d.removeFromTop (28);
@@ -349,4 +377,52 @@ void MainView::resized()
     doublerViewOn.setBounds (head.removeFromRight (70));
     d.removeFromTop (8);
     layoutRows (doublerRows, 0, (int) doublerRows.size(), d, 2);
+}
+
+// ---------------------------------------------------------------- LearnButton
+
+LearnButton::LearnButton (TransposeProcessor& p) : juce::TextButton ("Learn"), proc (p) {}
+
+void LearnButton::clicked()
+{
+    auto& learner = proc.toneLearner();
+    if (learner.listening())
+    {
+        learner.cancel();
+        stopTimer();
+        setButtonText ("Learn");
+        return;
+    }
+    learner.start();
+    setButtonText ("0 %");
+    startTimerHz (10);
+}
+
+void LearnButton::timerCallback()
+{
+    auto& learner = proc.toneLearner();
+    if (learner.listening())
+    {
+        setButtonText (juce::String (juce::roundToInt (learner.progress() * 100.0f)) + " %");
+        return;
+    }
+    stopTimer();
+    setButtonText ("Learn");
+    if (! learner.done())
+        return;
+    const auto r = learner.result();
+    learner.cancel();   // used once; it never changes anything again by itself
+    if (! r.ok)
+        return;
+    auto set = [this] (const char* id, double value)
+    {
+        if (auto* param = proc.state().getParameter (id))
+        {
+            param->beginChangeGesture();
+            param->setValueNotifyingHost (param->convertTo0to1 ((float) value));
+            param->endChangeGesture();
+        }
+    };
+    set ("pickupFreq", r.pickupHz);
+    set ("pickupRes", r.resonance);
 }

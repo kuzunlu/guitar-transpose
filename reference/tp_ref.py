@@ -124,6 +124,11 @@ class Varispeed:
         tab = np.sinc(u) * win
         self.table = tab / tab.sum(axis=1, keepdims=True)
 
+    def lowest(self):
+        # up-shifts splice early enough that the old head, still moving during the crossfade, stays d_min
+        # behind "now" (it used to run on into samples that had not arrived yet)
+        return self.p.d_min + self.p.splice_fade * (self.r - 1.0) if self.r > 1.0 else self.p.d_min
+
     def _read(self, pos):
         ip = np.floor(pos).astype(np.int64)
         fp = (pos - ip) * self.PHASES
@@ -195,7 +200,7 @@ class Varispeed:
             elif self.fade_left == 0:
                 if step > 0 and self.d > self.dmax_eff:
                     self._forced_splice(b0 + i)
-                elif step < 0 and self.d < p.d_min:
+                elif step < 0 and self.d < self.lowest():
                     self._forced_splice(b0 + i)
                 elif idle and abs(self.d - self.rest) > p.idle_tol:
                     self._jump_to(self.rest, p.onset_fade)
@@ -207,7 +212,7 @@ class Varispeed:
             elif step > 0:
                 seg = min(seg, int(np.ceil((self.dmax_eff - self.d) / step)) + 1)
             elif step < 0:
-                seg = min(seg, int(np.ceil((self.d - p.d_min) / -step)) + 1)
+                seg = min(seg, int(np.ceil((self.d - self.lowest()) / -step)) + 1)
             seg = max(seg, 1)
             k = np.arange(seg)
             wpos = self.PAD + b0 + i + k
@@ -238,6 +243,7 @@ def engine_a(x, p, semitones, block=32):
     onsets = detect_onsets(x, p.fs)
     y = np.empty(len(x))
     env = 0.0
+    idle = False
     a_env = 1.0 - np.exp(-block / (p.fs * 0.005))
     oi = 0
     for b in range(0, len(x), block):
@@ -246,8 +252,10 @@ def engine_a(x, p, semitones, block=32):
         while oi < len(onsets) and onsets[oi] < b + len(blk):
             loc.append(onsets[oi] - b)
             oi += 1
+        # quiet input: decided at the end of a block for the next one (no look-ahead)
+        y[b: b + len(blk)] = vs.process(blk, loc, idle=idle)
         env += a_env * (float(np.mean(blk * blk)) - env)
-        y[b: b + len(blk)] = vs.process(blk, loc, idle=env < 1e-6)
+        idle = env < 1e-6
     return y, rest
 
 
@@ -577,6 +585,7 @@ class Predictive:
         t_ms = np.zeros(0, dtype=int)
         last_jump = 0
         res_env = ton_env = 0.0
+        idle = False
         a_env = 1.0 - np.exp(-H / (p.fs * 0.005))
         mask_log = []
         y = np.zeros(n_in)
@@ -605,10 +614,11 @@ class Predictive:
             while oi < len(onsets) and onsets[oi] < b0 + H:
                 loc.append(max(0, onsets[oi] - b0))
                 oi += 1
+            y[b0: b0 + H] = ton + vs.process(res, loc, idle)
+            # quiet residual: decided at the end of a hop for the next one (no look-ahead)
             res_env += a_env * (float(np.mean(res * res)) - res_env)
             ton_env += a_env * (float(np.mean(ton * ton)) - ton_env)
             idle = res_env < 1e-3 * ton_env or res_env < 1e-8
-            y[b0: b0 + H] = ton + vs.process(res, loc, idle)
 
             # 2. measure the partials with everything heard so far
             e = b0 + H - 1

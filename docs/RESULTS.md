@@ -287,3 +287,64 @@ Lead quad, no timing changes: new phases + new residual 0.098 / 0.106 / 0.101 (3
 0.067 / 0.065 / 0.063; old phases + new residual 0.060. Noise hop 64 / 32 / 16: 0.098 / 0.100 / 0.099; the comb
 peak sits at 3.4–3.5 ms (median), the period of the lead notes, so it is not a delay comb.
 
+## 2026-12-03 — Live engine in C++ (PLAN 5.6.6)
+
+`python tools/eval/compare.py scen engines=A,M,CM` (build `tp_render` first). A = reference varispeed alone,
+M = reference predictive engine, CM = the C++ Live engine in the plugin (128-sample steps, 2x padded FFT, partials
+fitted together, smoothed frequency from the window centre to now). Synthetic guitar, 48 kHz, 64-sample blocks.
+`compare.py exact`: the C++ varispeed equals the reference's `engine_a` within -131 dB on every scenario, at block
+sizes 64, 37 and 1.
+
+| scenario | A wobble mean / worst | M wobble | CM wobble | M fine | CM fine | M cents | CM cents |
+|----------|------|------|------|------|------|------|------|
+| single note E2 -2  | 0.02 / 0.04 | 0.04 / 0.09 | 0.03 / 0.07 | 0.06 | 0.06 | 0.02 | 0.05 |
+| power chord E5 -5  | 4.44 / 6.62 | 0.34 / 0.78 | 0.15 / 0.51 | 0.27 | 0.22 | 0.18 | 0.13 |
+| open E chord -2    | 3.50 / 4.54 | 0.63 / 0.84 | 0.30 / 0.53 | 0.28 | 0.23 | 0.10 | 0.17 |
+| open E chord -5    | 7.22 / 14.16 | 0.59 / 1.02 | 0.40 / 0.90 | 0.38 | 0.31 | 0.15 | 0.17 |
+| strum + late note -2 | 3.72 / 4.82 | 1.59 / 7.68 | 0.36 / 0.92 | 0.42 | 0.37 | 0.46 | 0.18 |
+| chord hand-stop -2 | 3.93 / 5.19 | 0.46 / 0.70 | 0.24 / 0.56 | 0.35 | 0.34 | 0.16 | 0.32 |
+| chord hand-stop -5 | 4.86 / 7.27 | 0.43 / 0.63 | 0.33 / 0.60 | 0.46 | 0.44 | 0.16 | 0.20 |
+| 7-string low B1 -2 | 0.03 / 0.06 | 0.12 / 0.26 | 0.04 / 0.10 | 0.11 | 0.06 | 0.15 | 0.05 |
+| 7-string B5 -2     | 2.76 / 4.54 | 0.59 / 1.45 | 0.22 / 0.79 | 0.27 | 0.19 | 0.33 | 0.19 |
+| drop A A5 -2       | 1.00 / 1.00 | 0.44 / 0.44 | 0.12 / 0.12 | 0.35 | 0.22 | 0.20 | 0.03 |
+| single note E2 +2  | 0.01 / 0.03 | 0.04 / 0.12 | 0.02 / 0.06 | 0.08 | 0.08 | 0.01 | 0.01 |
+| open E chord +2    | 0.34 / 1.40 | 0.42 / 1.21 | 0.23 / 0.68 | 0.29 | 0.26 | 0.04 | 0.05 |
+
+Spec (distance to the perfect answer) of CM is the same as M or better everywhere (palm mutes 0.76 / 0.77, same
+string run 0.64 / 0.67, vibrato 0.90 / 0.91). Attack lateness is the same as the reference (2.2-3.1 ms down, 6.2 ms
+up). Left over 10-30 ms after a hand mute: CM -5.9 / -5.2 dB (-2 / -5 st), M -7.7 / -6.8, A -18.1 / -6.1.
+
+How the settings were chosen (CM, measured on these scenarios): measuring every 32 samples without padding first
+(10-14 % CPU, a few low chords worse than M: drop A wobble 1.58); 2x padding fixed those; steps of 64 and 128 scored
+the same or better and cost less; 256 cost 4.3 % but left more sound after a hand mute (-5.3 dB) and a worse
+"strum + late note" (2.75 worst). Fitting neighbouring partials together made the levels exact (-14.07 against
+-14.20 dB, true -13.98) but changed the wobble little. The big step was the phase: a partial 41 Hz away makes the
+one-step frequency swing by 0.2 Hz, and the reference turned the phase with it over the whole frame; turning only
+from the window centre to now, with the 20 ms smoothed frequency, halved the chord wobble.
+
+CPU (one core, 10 s strummed chords, -2 st): 6.4 % at 48 kHz, 6.2 % at 44.1, 11.6 % at 96, 25.6 % at 192 kHz.
+Signalsmith Studio: 0.6 %. The varispeed alone: 0.2 %.
+
+## 2026-12-03 — Studio: Signalsmith, look-ahead and the offline engine (PLAN 5.8.6)
+
+`python tools/eval/compare.py scen engines=CS,CM,L,O` (CS Signalsmith, the real-time Studio mode; CM our Live
+engine; L the reference's look-ahead engine; O the offline engine, ported as CO). Spec = distance to the perfect
+answer (dB), wobble = chord partials, mean / worst (dB), cents = mean pitch error.
+
+| scenario | CS spec / cents | CM spec | L spec | O spec | O wobble |
+|----------|------|------|------|------|------|
+| single note E2 -2 | 0.49 / 6.33 | 0.24 | 0.43 | 0.02 | 0.00 / 0.00 |
+| power chord E5 -5 | 0.63 / 61.3 | 0.43 | 0.48 | 0.11 | 0.00 / 0.01 |
+| open E chord -2 | 0.73 / 22.7 | 0.51 | 0.61 | 0.27 | 0.03 / 0.09 |
+| open E chord -5 | 0.71 / 57.0 | 0.57 | 0.55 | 0.28 | 0.04 / 0.18 |
+| palm mutes 200 -2 | 0.66 | 0.76 | 0.66 | 0.41 | |
+| strum + late note -2 | 0.92 / 26.1 | 0.79 | 0.75 | 0.63 | 0.19 / 0.65 |
+| vibrato A3 -2 | 0.47 | 0.90 | 0.67 | 0.39 | |
+| 7-string B5 -2 | 0.60 / 22.2 | 0.32 | 0.46 | 0.17 | 0.02 / 0.04 |
+| drop A A5 -2 | 0.58 / 4.10 | 0.31 | 0.43 | 0.12 | 0.01 / 0.01 |
+
+Pure tones through Signalsmith Studio: 82.41 Hz -2 st +19.1 cents, -5 st +13.1; 220 Hz +3.9 / +4.3; 1 kHz -0.2 /
++1.5. Our Live engine: within 0.001 cents for all.
+
+Studio engine in C++ (tests/OfflineEngineTests.cpp): pitch within 0.002 cents at -2, -5, +3 st; attack within
+0.3 ms of the original; the same output every time. Tone match: PLAN 6.2.

@@ -34,6 +34,8 @@ target_sources(TransposePlugin PRIVATE
     MidiLearn.cpp
     Presets.cpp
     IrImport.cpp
+    StudioPage.cpp
+    StudioRender.cpp
     Toolbar.cpp)
 
 target_compile_definitions(TransposePlugin PUBLIC
@@ -72,6 +74,8 @@ if(TP_SCREENSHOTS)
         MidiLearn.cpp
         Presets.cpp
         IrImport.cpp
+        StudioPage.cpp
+        StudioRender.cpp
         Toolbar.cpp)
     target_include_directories(GuitarToolsScreenshot PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(GuitarToolsScreenshot PRIVATE

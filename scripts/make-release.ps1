@@ -61,6 +61,11 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**New in 0.4.0:** a new Transpose.
+- **Live** (while you play): our own engine, 2 ms of delay for down-shifts and 7 ms for up-shifts (was 40 ms), in tune, and held chords stay steady. It is now used in both Modes; the Mode switch only changes the Doubler.
+- **Studio render** (new tab): drop a recorded DI file (or drag the clip from Ableton), press Render, and drag the result back onto a track. It works on the whole recording at once, not in real time (about 1.2 s per second of audio), for the best quality. You choose where the files go.
+- **Tone match**: a shifter moves your pickup's tone peak down with the notes, which sounds dull and woolly. Tone match puts it back. Press **Learn** and play for 20 seconds: it sets Pickup and Resonance for your guitar once. Projects and presets saved before keep their sound (Tone match off).
+
 **New in 0.3.1:** fixed: with Trails on, a delay style with tape hiss kept hissing (and using CPU) after the Delay was switched off. Many more automatic tests of the whole plugin (MIDI, tempo sync, saved projects, presets, the window and the mouse).
 
 **New in 0.3.0:** the **Delay** (below), a safety limiter on the output (nothing above -0.3 dB; Size menu), level meters with a clip light for every section, **Trails** (switched off or bypassed, the delay and reverb ring out), Delay and Reverb **section presets** (load one section without touching the others), the reverb's controls can be modulated, a cleaner Shimmer (no flutter on held notes), and the plugin now tells Ableton how long its tail is.
@@ -75,7 +80,7 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 
 **CPU:** every section that is switched off uses no CPU; the views can be switched off too.
 
-**Transpose (beta):** shifts the guitar up or down in semitones. Live mode is a temporary engine with about 40 ms of delay (Ableton makes up for it on playback).
+**Transpose (beta):** shifts the guitar up or down in semitones: 2 ms of delay down, 7 ms up, with Tone match. For recorded tracks, the **Studio render** tab gives the best quality (not real time).
 
 Needs 64-bit Windows. The installer is not signed, so Windows SmartScreen may warn: choose More info > Run anyway.
 '@

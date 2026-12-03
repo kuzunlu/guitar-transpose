@@ -478,6 +478,23 @@ See `docs/RESULTS.md`. Short version: chord wobble 0.3–0.6 dB (varispeed alone
 - The measuring can run on the audio thread (fixed cost per hop). Do not move it to another thread in the first version.
 - Keep the same parameter names as `Params` in `tp_ref.py`.
 
+#### 5.6.6 The C++ port (2026-12-03)
+
+`core/src/LiveEngine.cpp` (`tp::LiveEngine`), the plugin's Live mode since 2026-12-03 (Signalsmith's 40 ms stand-in
+is gone from Live; Studio is still Signalsmith). Measured with `tools/render` + `tools/eval/compare.py`, numbers in
+`docs/RESULTS.md`. Changes against the reference, each measured:
+- Every 128 samples instead of 32, FFT 2x zero-padded instead of 4x (counts in steps scaled to keep their times).
+- The window's true response off the bin centre is used (a table), not its first-order form.
+- All partials' amplitudes are fitted together (X at each peak = the sum of every nearby partial's window response).
+- The predicted phase turns with the 20 ms smoothed frequency only from the window's centre to now.
+- Stereo: one set of decisions on the channels' average; each channel has its own fit gate and delay line.
+- Two causality bugs, fixed in the reference too: an up-shift's old read head ran into samples that had not arrived
+  during its crossfade (now the splice comes early enough), and the "quiet" decision looked at the block it was
+  about to play (now it is decided at the end of a block for the next one).
+Result: chord wobble about half of the reference's, pitch within 0.35 cents, attacks as in the reference, latency
+96 / 336 samples at 48 kHz (2 / 7 ms at every rate). CPU 6.4 % of one core at 48 kHz, 26 % at 192 kHz (later: measure
+on a decimated copy above 64 kHz).
+
 #### 5.6.5 Open problems, most important first
 
 1. **Vibrato and bends** (spec 0.91 against 0.44 for varispeed alone). The engine predicts a moving partial badly. The current "frequency is steady" test compares the frequency with its own 20 ms average. A strict setting helps vibrato but drops good partials in chords; a loose one does the opposite. Ideas: use the relative change (percent, not Hz); look at all harmonics of a note together (in vibrato they all move by the same percent); add hysteresis so a track does not flip in and out.
@@ -551,6 +568,28 @@ Class `Offline`. Numbers in `docs/RESULTS.md`. Run: `python run_tests.py scen of
 
 Tried and switched off: **birth picks** (`use_births`, find the pick at which each partial starts with two long windows around each pick). With symmetric windows it found the pick one too late; with lopsided windows it missed it. No gain either way.
 
+#### 5.8.6 Studio render in the plugin (user, 2026-12-03)
+
+User: "the studio version does not have to be real time, it can work on a DI guitar signal after the recording;
+the live version must work in real time while I play", and chose "render a file". Built:
+- `core/src/OfflineEngine.cpp` (`tp::OfflineEngine`): class Offline of `tp_offline.py`, ported. Against the Python
+  engine, sample by sample: -129 ... -135 dB on 12 of the 16 scenarios, -85 ... -91 dB on the four at -5 st (rounding
+  in the varispeed's splice choices). The matrix pencil uses subspace iteration on Y^H Y instead of an SVD. The level
+  fit sums each window from three running totals (the window is sin^2), and the phase turns by a recursion that is
+  exact at every frame: the same output to -175 dB, 3x faster. Speed: about 1.2 s per second of audio (60 s of
+  strummed chords: 72 s), so a 4-minute take takes about 5 minutes. Up to 8 minutes per file (memory).
+- `plugin/StudioRender.*`: a background thread owned by the processor (a render goes on when the window closes).
+  Reads WAV, AIFF or FLAC; a mono DI on two channels is rendered once; Tone match with the current settings; writes
+  a 32-bit float WAV, lined up with the original, to the folder the user chose on the tab ("Save to", kept in the
+  settings file; Documents/Kursat/Guitar Tools/Renders until then), named "<name> -2 st.wav".
+- `plugin/StudioPage.*`: the fourth tab. Drop the DI (or drag the clip from Ableton), Render (or Stop), then drag
+  the result from the window onto a track. The shift is Transpose + Fine.
+- Scores (synthetic guitar, section 8): the offline engine is far ahead of everything else, e.g. spec 0.02 / 0.11 /
+  0.27 (single note, power chord -5, open E -2) against Live 0.24 / 0.43 / 0.51; chord wobble 0.03 dB against 0.3.
+- Found on the way: Signalsmith (the real-time Studio mode) is out of tune on low notes: a pure E2 shifted -2 st
+  comes out 19 cents sharp (220 Hz: 4 cents). So Transpose always uses the Live engine now (user, 2026-12-03); the
+  Mode switch only picks the Doubler's engine. Signalsmith stays in tp_core for tools/render and its tests.
+
 #### 5.8.5 Open problems, most important first
 
 1. **Attack detector.** It finds 28 of 46 picks in the test set, with 7 false ones. With the true picks, palm mutes go from 0.41 to 0.30 and the same-string run from 0.36 to 0.30. This is now the cheapest big gain. Ideas: use the tracks themselves (many partials restarting at once = a pick); combine flux with the phase jump of the strongest partials; tune on real recordings.
@@ -561,7 +600,7 @@ Tried and switched off: **birth picks** (`use_births`, find the pick at which ea
 
 ---
 
-## 6. Timbre fix (pickup resonance)  **[BET #3, small]**
+## 6. Timbre fix (pickup resonance)  **[BUILT 2026-12-03 as "Tone match", see 6.2]**
 
 A pickup with its cable forms a resonant low-pass filter (peak at 2–5 kHz).
 On a real down-tuned guitar this peak stays where it is. A shifter moves it down by ratio r. The result sounds dull.
@@ -573,6 +612,25 @@ Fix: one biquad filter after the shifter.
 - Zero added latency.
 
 Gate: the user compares shifted standard-tuning takes with the real down-tuned takes (section 7). The Timbre setting that sounds closest becomes the default. If no setting helps, leave the knob at 0 % and hide it under "Advanced".
+
+### 6.2 Tone match as built (2026-12-03)
+
+User: "transposed guitars sound flubby; calculate the loss in high end and the overbassiness and compensate", and
+"it should settle down at some point for deterministic results". So it is a fixed EQ, set by three parameters
+(`toneMatch` 0-100 %, `pickupFreq` 1-9 kHz, `pickupRes` 0.4-6; ID version 6), after the transpose engine, in Live and
+in the Studio render. `core/src/ToneMatch.cpp`:
+- Correction = pickup low-pass at f0 / pickup low-pass at f0 * ratio (analog 2nd order, bilinear with both peaks
+  pre-warped), gain 1 at DC. Amount a moves the corrected peak from f0 * ratio (a = 0, flat) to f0 (a = 1). If
+  any frequency would need more than 9 dB, the amount is lowered until it does not.
+- Learn (button): about 20 s of playing (frames above -50 dBFS), long-term spectrum in sixth-octave bands from
+  400 Hz to 10 kHz, fitted with level + slope + pickup(f0, Q) on a grid. Sets Pickup and Resonance once, then stops
+  listening. A pickup without a peak cannot be told from the strings' own fall-off; that does not matter, because
+  a slope moved by the shift is only a level change.
+- Projects and presets saved before it load with Tone match 0 % (their sound does not change).
+Measured (tests/ToneMatchTests.cpp, synthetic guitar with a fixed pickup 3 kHz Q 2): tone shape against a guitar
+really tuned down, -2 st: 0.99 dB off without, 0.59 with; -4 st: 2.30 / 0.60 dB. The rest is the engine's small
+band-to-band noise. Learn finds peaked pickups within 2-3 % (2800 Hz Q 2.2 -> 2837 Hz Q 2.09; 6000 Hz Q 3.0 ->
+5988 Hz Q 3.30). Not yet heard on a real guitar.
 
 ### 6.1 Calibrate (optional, build only if the gate above shows the timbre fix matters)
 
@@ -817,12 +875,12 @@ Each milestone ends with: results in `docs/RESULTS.md`, a short report to the us
 - The user listens through their amp sim, clean and high gain, and says which is better and what sounds wrong.
 - **Done when:** the user's notes are in `docs/RESULTS.md`. If M does not beat A on real chords, stop and find out why before writing any C++.
 
-### M3 — Port the varispeed (Engine A) to C++
+### M3 — Port the varispeed (Engine A) to C++  **[DONE 2026-12-03]**
 - Port `Varispeed`, `detect_onsets` and `engine_a` from `reference/tp_ref.py`. Put it in the plugin as a first Live mode.
 - The reference does a full-rate splice search. In C++ search on a 4× decimated copy first, then refine.
 - **Done when:** the C++ output matches the reference output on the test signals within −80 dB; reported latency = measured latency; no allocation in `process`. The user plays through it and reports the feel.
 
-### M4 — Port the predictive engine to C++
+### M4 — Port the predictive engine to C++  **[DONE 2026-12-03, see 5.6.6]**
 - Port `Predictive` (section 5.6), with the changes of 5.6.4 for speed.
 - **Done when:** on every scenario of `run_tests.py` the C++ wobble and spec numbers are within 10 % of the reference numbers in `docs/RESULTS.md`, and CPU is under 15 % of one core (the speed work comes in M7).
 
