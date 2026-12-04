@@ -296,6 +296,12 @@ void ReverbPage::paint (juce::Graphics& g)
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
 }
 
+void ReverbPage::visibilityChanged()
+{
+    display.visibilityChanged();
+    meter.visibilityChanged();
+}
+
 void ReverbPage::resized()
 {
     auto r = getLocalBounds().reduced (14, 10);

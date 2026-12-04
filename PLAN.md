@@ -1210,7 +1210,10 @@ and by ear in Ableton.
 ### 17.4a Chain, CPU and views (user, 2026-12-01)
 - Chain: Transpose -> Doubler -> Delay <-> Reverb; a switch swaps Delay and Reverb.
 - Every section has an On switch. A section that is off and has faded out is not processed at all (no CPU). The
-  reported latency stays the same, so the track never moves in time.
+  reported latency stays the same, so the track never moves in time. **Changed 2026-12-04 (user: "I oppose adding
+  latency while a section is off or the plugin itself is off"):** a section adds its latency only while it is on and
+  doing something (Transpose: on and shifting); off, at 0 st or bypassed it adds none. Switching crossfades the
+  section's output and the undelayed input (20 ms), so it never clicks; the host re-aligns the track to the new latency.
 - Every section has a "what is happening" view (Reverb: live spectrum, decay-per-frequency curve, EQ curves;
   Delay: taps, filter curve, modulation). Light: the audio thread sends small summaries, drawn at about 30 Hz.
   Each view can be switched off; then the audio side stops measuring for it.
@@ -1372,3 +1375,177 @@ on every tab with the views and modulation live while audio runs on another thre
 a real mouse add a tap with a double-click and drag it quieter, add a bell filter with a double-click, and drag
 XLFO 1's dot onto the Feedback slider (a slot appears). The tests clear the user's MIDI links in memory only.
 
+
+
+## 19. Compressor section (user request 2026-12-03)  **[BUILT AND TESTED 2026-12-04 — not released yet]**
+
+User: "include a compression part in the beginning, just as capable as FabFilter Pro-C 3 and more; bypassable like
+the other parts". Then: "I am not knowledgeable about compressors, but I want one of the most versatile and accurate
+compressors in the world. I want really thorough testing and mathematical rigour." So the choices below are mine, and
+every behaviour is defined by a formula that a test checks.
+Source of the feature list: the Pro-C 3 online help (https://www.fabfilter.com/help/pro-c). Our own names, sound and
+look, as with the Delay. Surround stays out (the plugin is mono/stereo).
+
+Chain: **Compressor** -> Transpose -> Doubler -> Delay <-> Reverb. On/off like the other sections: a soft fade, no CPU
+when off and faded out, and no latency when it is off or bypassed (17.4a, changed 2026-12-04).
+
+### 19.1 Features
+| Group | Controls |
+|---|---|
+| Curve | Threshold -60 ... 0 dBFS, Ratio 1:1 ... infinity, Knee 0 ... 72 dB, Range 0 ... 60 dB (default 24) |
+| Upward (ours, with every style) | Up threshold -80 ... 0 dBFS, Up ratio 1:1 (off) ... infinity: quiet notes are lifted, loud ones pulled down |
+| Times | Attack 0.005 ... 250 ms, Release 5 ms ... 5 s, Auto release, Hold 0 ... 500 ms, Lookahead 0 ... 20 ms (within the Max lookahead: Off, 1, 2, 5, 10, 20 ms) |
+| Styles (16) | Modern: Clean, Versatile, Smooth, Punch, Upward, Multiband Max. Classic: Tube Opto, Vari-Mu, Classic, Opto. Utility: Vocal, Mastering, Bus, Pumping. Ours: Expander (downward expansion, for hum and noise between notes), Pedal (a guitar compressor pedal) |
+| Character | Off, Tube, Diode, Bright (ours: Tape); Drive 0 ... 24 dB; Pre or Post |
+| Side chain | Source: Internal, External (the side-chain input), Tempo (host sync: note value, offset 50 ... 200 %, pulse length), MIDI (notes held = a 0 dBFS signal). Side-chain level +-36 dB. Audition (hear the side chain). Stereo link 0 ... 100 %; channels: Stereo, Mid, Side, Mid > Side, Side > Mid, and ours: Mid/Side (each one on its own) |
+| Side-chain EQ | 6 bands: Bell, Low Shelf, High Shelf, Low Cut, High Cut, Notch, Band Pass, Tilt Shelf, All Pass, Brickwall Low/High Cut; cuts 6 ... 96 dB/oct; placement Stereo, Left, Right, Mid, Side; per-band bypass. The same mouse actions as the Reverb's EQ view; spectrum of the side chain |
+| Output | Wet gain +-36 dB with Auto gain, Dry gain (off ... +36 dB, parallel compression), Mix 0 ... 200 %, Input and Output level (+-36 dB) and pan. Ours: Delta (hear only what the compressor takes away) |
+| Quality | Oversampling Off, 2x, 4x, 8x, 16x, 32x |
+| Displays | Level history (input, output, gain reduction, threshold line), knee display (the curve and a live dot), meters (input, output, gain reduction), loudness (EBU R128: momentary, ours: short-term, integrated, true peak) |
+| Learn (ours) | Plays 10 s: sets Threshold so the loudest notes are reduced by the chosen amount, and Wet gain so the level stays the same. Set once, then it never changes by itself (like Tone match) |
+| Rest | Section presets ("Compressor"), factory presets, auto threshold (off by default), MIDI Learn and Undo as everywhere |
+
+### 19.2 The maths (every style is built from these parts)
+All levels and gains are in dB. x = the level going in, y = the level coming out, both from the detector.
+
+**Static curve F(x)** (what a steady note comes out at; G(x) = F(x) - x is the gain change). T threshold, R ratio,
+W knee width, r = 1/R (0 at infinity):
+- Downward (Giannoulis, Massberg, Reiss 2012, JAES 60(6)): F = x below T - W/2; F = x + (r - 1)(x - T + W/2)^2 / (2W)
+  inside the knee; F = T + (x - T) r above T + W/2. Value and slope are continuous (C1).
+- Upward: the mirror: F = T + (x - T) r below T - W/2, x above T + W/2, the same kind of quadratic between.
+- Expander: F = T + (x - T) R below T (the level falls R times faster), x above; quadratic knee.
+- Vari-Mu: F = x - (1 - r) w ln(1 + e^((x - T)/w)), w = 3 + W/4 dB: the ratio grows smoothly from 1:1 to R:1 (a tube
+  whose gain falls off gently).
+- Range: |G| never goes past Range (a hard limit on the gain change).
+
+**Feed-forward** styles: the target gain reduction is g* = x - F(x).
+**Feedback** styles (Classic, Tube Opto, Vari-Mu): the detector hears the output, y = x - g. The target is then
+g* = F^-1(y) - y, and the smoothing below is solved for the gain of this very sample (zero-delay feedback: one
+equation with one root, because the right side falls as g grows). Result: a steady note comes out exactly on F
+(the curve you set), and like hardware the loop gets faster at higher ratios.
+
+**Smoothing** (in dB, per sample at the processing rate fs; a = e^(-1 / (t fs))):
+- Branching one-pole: g <- g* + a_attack (g - g*) when g* > g, else g* + a_release (g - g*). A step in the target
+  is reached as 1 - e^(-t/T): **Attack and Release are the time to 63.2 % (1 - 1/e) of the change, in dB.**
+- Hold: after the target last rose, the gain does not start to release for Hold ms.
+- Auto release: a second, slow state follows the gain with 0.3 s and releases 5 x slower; the gain is the larger
+  of the two. After a short peak the release is the set time; after long compression it is slower (less pumping).
+- Other shapes per style (below): two poles (critically damped), smoothing on the linear gain instead of dB, a
+  ripple-free peak (sliding maximum over 5 ms).
+
+**Detectors:** peak |s|; RMS (one-pole on s^2, time in the style table); the level in dB is 10 log10 of the power.
+**Stereo link** k: each channel's level is (1 - k) x_own + k x_max (in dB). 100 %: both get the same gain change.
+**Mid/Side:** M = (L + R) / 2, S = (L - R) / 2, back L = M + S, R = M - S (exact).
+**Lookahead** D: the audio is late by D against the side chain, and the detector uses the loudest level of those
+D ms. So the gain is ready when a peak arrives and lets go only after it has passed. The plugin's latency is the Max
+lookahead (fixed, so moving the slider never moves the track).
+**Upward stage** (every style, user 2026-12-03): its own threshold Tu and ratio; below Tu quiet sounds are lifted.
+It works on what the style lets out, F = F_up(F_style(x)): the slopes multiply, so the curve never falls even
+where two lifts overlap. Feedback styles: it runs feed-forward beside the loop (on the loop's output level).
+**Gain:** the Gain knob (+-36 dB) always works; Auto gain adds its fixed make-up on top (user: "autogain with a gain knob").
+**Mix** m: up to 100 % a blend m wet + (1 - m) dry (both on the same time line, so they never comb); above 100 %
+the gain change is multiplied by m (200 % = twice the reduction in dB). **Dry gain** adds the dry signal on top.
+**Auto gain** (user: "an option that can be turned off, or set to dynamic or static"): Off, Static or Dynamic;
+the Gain knob is added in every mode. Static = minus the average gain change for levels spread evenly from where the
+knee starts up to 0 dBFS (half the change at 0 dBFS for a hard knee); fixed, from the curve only. Dynamic = the
+K-weighted power going in over the power coming out before the Gain, each averaged over 3 s, frozen while the input
+is under -70 LUFS (so silence and a lifted noise floor do not move it); measured before the Gain, so it cannot chase
+itself.
+**Auto threshold:** the threshold moves with the input's average level (3 s, frozen below -60 dBFS), around -18 dBFS.
+**Oversampling:** the detector, the gain, the character and the mix all run at the higher rate. The latency is a
+whole number of samples: the fraction the filters leave is made up by a pure delay at the highest rate.
+**Character** (Drive d, dB): x -> f(x 10^(d/20)) 10^(-d/20), with f'(0) = 1, so quiet sounds pass unchanged.
+Tube: asymmetric tanh (even harmonics), with a 5 Hz DC blocker. Diode: x / (1 + |x|^2.5)^(1/2.5) (odd harmonics).
+Bright: +6 dB high shelf at 3 kHz, Tube, then the exact inverse shelf (the highs saturate first). Tape: tanh.
+**Loudness** (ITU-R BS.1770): K-weighting (high shelf + high pass, designed from the analog prototype at every
+rate), momentary 400 ms, short-term 3 s, integrated with the -70 LUFS absolute and -10 LU relative gates, true peak
+from 4 x oversampling.
+
+### 19.3 Styles
+| Style | Topology | Detector | Smoothing | Notes |
+|---|---|---|---|---|
+| Clean | feed-forward | peak, ripple-free (5 ms max) | release then attack (decoupled) | low distortion |
+| Versatile | feed-forward | peak | two poles, critically damped | punchy at long attack, smooth at short |
+| Smooth | feed-forward | RMS 10 ms | branching, auto release always on | glue |
+| Punch | feed-forward | peak | branching on the linear gain | analog-like attack and release shapes |
+| Upward | feed-forward | RMS 10 ms | branching | upward curve |
+| Multiband Max | feed-forward, 3 bands (90 Hz, 2.5 kHz, Linkwitz-Riley 24 dB/oct) | RMS 5 ms | branching | downward above T, upward below T - 24 dB (+3 / 0 / -6 per band) |
+| Tube Opto | feedback | RMS 5 ms | opto memory (slow release after long compression) | light tube colour |
+| Vari-Mu | feedback | RMS 5 ms | branching | Vari-Mu curve, tube colour |
+| Classic | feedback | peak | branching, auto release always on | |
+| Opto | feed-forward | RMS 10 ms | opto memory | knee +12 dB, attack at least 1 ms |
+| Vocal | feed-forward | RMS 5 ms | branching, auto release | knee at least 12 dB |
+| Mastering | feed-forward | peak, ripple-free (10 ms max) | decoupled | lowest distortion |
+| Bus | feed-forward | peak | branching | knee at least 6 dB |
+| Pumping | feed-forward | peak | attack in dB, release in two poles on the linear gain | slow start, then a fast swell back |
+| Expander | feed-forward | peak, ripple-free (5 ms max) | branching | expander curve |
+| Pedal | feed-forward | average of abs, 10 ms | branching | knee at least 18 dB, light odd colour |
+
+### 19.4 Tests (`tests/CompressorEngineTests.cpp`, `tests/LoudnessTests.cpp`)
+Every number is checked against its formula, not against a recording:
+1. Static curve: steady sines from -80 to +6 dBFS, every style, every curve, many T/R/W: the output level equals F
+   within 0.02 dB (feedback styles too, which proves the solved loop). The curve is C1 (no jump in value or slope).
+2. Attack, release, hold: steps in level; the 63.2 % times match the knob within 1 % at 44.1 ... 192 kHz, with and
+   without oversampling; two-pole and linear-gain shapes against their closed forms.
+3. Auto release and opto memory: after a short peak the release is the set time; after long compression it is slower.
+4. Lookahead: with ratio infinity, attack 0.005 ms and lookahead >= 1 ms, no sample goes over the threshold.
+5. Latency: an impulse comes out exactly at the reported latency for every lookahead and oversampling. Ratio 1 and
+   Mix 0 % null against the delayed input (bit exact without oversampling).
+6. Stereo link, Mid/Side, M>S and S>M: the untouched channel is bit exact.
+7. Side-chain EQ: every shape's response against its formula within 0.01 dB; external side chain, tempo pulses at the
+   right beats, MIDI notes.
+8. Mix, Dry gain, Delta (input = output + delta, exact), Auto gain, Range, Wet gain, input and output level and pan.
+9. Character: quiet signals unchanged (gain 1), the right harmonics (even for Tube, odd for Diode), and aliasing
+   falling with every oversampling step.
+10. Multiband Max: the three bands add back to the input (all-pass) when nothing is compressed.
+11. Loudness against the EBU Tech 3341 and 3342 test signals (within 0.1 LU), true peak within 0.2 dB.
+12. Block-size independence, every sample rate, silence and huge levels (no NaN), CPU.
+Plugin tests: on/off fade, no latency when off, old projects open with the compressor off, the
+side-chain input, state and presets.
+
+### 19.4a Status (2026-12-03)
+Built: `core/include/tp/CompressorEngine.h`, `core/src/CompressorEngine.cpp`, `core/include/tp/LoudnessMeter.h`,
+`core/src/LoudnessMeter.cpp`, `core/src/KWeighting.h`; the oversampler gained 16x and 32x (and an up/down split), the
+biquad a band-pass and an all-pass. Tests `tests/CompressorEngineTests.cpp` (22 cases) and `tests/LoudnessTests.cpp`
+(3 cases) all pass. Measured:
+- steady curve of all 16 styles, feedback styles and the Upward stage included: worst error 0.000005 dB
+- attack and release times within 0.5 % at 44.1 ... 192 kHz and 1x / 4x / 32x; the feedback loop's speed matches its
+  solved pole within 0.01 %; Opto and Auto release equal an independent sample-by-sample model within 0.0001 dB
+- lookahead 5 ms: 0.0000 dB over the threshold (0.37 dB without); latency exact for every oversampling and lookahead
+- side-chain cuts equal the exact Butterworth formula (1e-6 dB) for every slope; Mid/Side modes leave the other
+  channel untouched; input = output + Delta exactly
+- aliasing of Diode driven hard at 4.7 kHz: -15 dB at 1x, -28 at 2x, -51 at 4x, -78 at 8x, -99 at 16x and 32x
+- Auto gain Dynamic: loudness out - in = -0.06 dB on plucked noise; unmoved by silence and a lifted noise floor
+- loudness: EBU Tech 3341 cases 1-5 within 0.1 LU at 44.1 ... 192 kHz; true peak within +0.2 / -0.4 dB
+- CPU (stereo, 48 kHz, worst style Vari-Mu): 3 % of one core at 1x, 13 % at 4x, about 150 % at 32x (the feed-forward
+  styles cost much less; 32x is for offline use)
+Plugin (step 3, 2026-12-04): `plugin/CompressorSection.h/.cpp`, first in the chain. Parameters "compOn" and "cp..."
+(version 7; compOn off by default, so old projects and presets are unchanged). A stereo side-chain input bus.
+Source Tempo (note 1/32 ... 2/1, offset, pulse length) and MIDI (notes held) feed the engine's trigger. Max lookahead
+and Oversampling set the latency, only while it is on (none when off or bypassed). Section presets ("Compressor", Lock
+Mix), 5 factory presets, a section meter, and for the window: level-history frames, loudness atomics (only measured
+while the view asks). Plugin tests (9 cases) all pass: no latency when off or bypassed (and bit exact), fades without a
+click (switch and host bypass) and no CPU after, the controls' units (-6 dBFS in -> -15 out at T -18, 4:1), External
+side chain (-48 dBFS as worked out), MIDI notes and tempo pulses (playing and stopped), mono, block-size independence,
+section presets, old projects.
+Window (step 4, 2026-12-04): `plugin/CompressorPage.h/.cpp` and `plugin/CompressorDisplay.h/.cpp`. The Compressor tab
+is first in the row; the window still opens on Transpose & Doubler. Header: on/off, Style, Learn, section presets,
+Lock Mix, View, the section meter, Max lookahead, Oversampling. Display: level history (6 s: input, output, gain
+change, threshold), the knee display (the steady curve and a live dot), meters (in, out, gain change) and loudness
+(click to reset Integrated). Controls on three small tabs: Compression, Side chain (with the side-chain EQ view:
+double-click adds a band, drag, wheel = Q, Alt+click bypass, right-click menu), Output. Learn: 10 s of 10 ms input
+peaks; Threshold so the 95th percentile loses the chosen 3, 6 or 10 dB on the steady curve, Gain = minus the average
+change (not while Auto gain is on). Tests: Learn's worked examples (-10 dBFS peaks, 4:1, 6 dB -> T -18, Gain +6) and
+the button over 10 s of audio, the EQ view's mouse actions, the views run only while their tab shows.
+Found and fixed on the way: the Reverb's and Delay's views (and their section meters) never started when their tab
+was shown (JUCE tells only the page, not its children); the pages now pass it on.
+The side-chain EQ view shows the spectrum of what the compressor listens to (before the EQ), measured only while it
+shows. pluginval strictness 10 passes (2026-12-04).
+Next: the release (version 0.5.0, release notes) when the user says so.
+
+### 19.5 Order of work
+1. Engine: curves, detectors, smoothing, styles, link, M/S, lookahead, mix, oversampling. Tests 1-6, 8, 10, 12.
+2. Engine: side chain (EQ, sources), character, auto gain/threshold, loudness. Tests 7, 9, 11.
+3. Plugin: CompressorSection (parameters, chain, latency, side-chain bus, MIDI), section presets, factory presets.
+4. Window: a Compressor tab first in the row (level history, knee display, meters, side-chain EQ view, controls on
+   small tabs), Learn. Plugin tests, pluginval, docs.

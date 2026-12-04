@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Controls.h"
+#include "CompressorPage.h"
 #include "SectionTools.h"
 #include "DelayPage.h"
 #include "DoublerView.h"
@@ -11,7 +12,8 @@
 #include "Toolbar.h"
 
 // The plugin's window at its normal size (1080 x 740). Tabs, in the order the sound goes through the sections.
-// Tab 1: Transpose and Doubler, with the doubler's picture. Tab 2: Delay. Tab 3: Reverb.
+// Tab 1: Compressor. Tab 2: Transpose and Doubler, with the doubler's picture. Tab 3: Delay. Tab 4: Reverb.
+// Tab 5: Studio render. The window opens on Transpose and Doubler.
 // Learn (Tone match): listens to about 20 s of playing, sets Pickup and Resonance once, then stops listening.
 class LearnButton final : public juce::TextButton, private juce::Timer
 {
@@ -28,6 +30,7 @@ class MainView final : public juce::Component, public juce::FileDragAndDropTarge
 {
 public:
     static constexpr int width = 1080, height = 740;
+    static constexpr int tabCompressor = 0, tabTranspose = 1, tabDelay = 2, tabReverb = 3, tabStudio = 4;
 
     explicit MainView (TransposeProcessor& p);
     ~MainView() override;
@@ -79,6 +82,7 @@ private:
     juce::Rectangle<int> transposePanel, doublerPanel;
 
     juce::TabbedButtonBar tabs { juce::TabbedButtonBar::TabsAtTop };
+    CompressorPage compressorPage;
     ReverbPage reverbPage;
     DelayPage delayPage;
     StudioPage studioPage;

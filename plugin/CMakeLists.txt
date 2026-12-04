@@ -24,6 +24,9 @@ target_sources(TransposePlugin PRIVATE
     DoublerView.cpp
     ReverbSection.cpp
     DelaySection.cpp
+    CompressorSection.cpp
+    CompressorPage.cpp
+    CompressorDisplay.cpp
     ReverbDisplay.cpp
     ReverbPage.cpp
     DelayPage.cpp
@@ -64,6 +67,9 @@ if(TP_SCREENSHOTS)
         DoublerView.cpp
         ReverbSection.cpp
     DelaySection.cpp
+    CompressorSection.cpp
+    CompressorPage.cpp
+    CompressorDisplay.cpp
         ReverbDisplay.cpp
         ReverbPage.cpp
     DelayPage.cpp

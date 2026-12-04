@@ -127,6 +127,7 @@ TEST_CASE("Plugin: with every section off, the sound passes through untouched (o
     const auto out = p.run(x);
     const int latency = p.proc->getLatencySamples();
     INFO("latency " << latency);
+    CHECK(latency == 0);
     float diff = 0.0f;
     for (int i = latency; i < out.getNumSamples(); ++i)
         diff = std::max(diff, std::abs(out.getSample(0, i) - x[(size_t) (i - latency)]));
@@ -166,9 +167,8 @@ TEST_CASE("Plugin: Live transpose is 2 ms late down, 7 ms up, and in tune (in bo
         for (size_t i = 0; i < x.size(); ++i)
             x[i] = 0.3f * (float) std::sin(2.0 * juce::MathConstants<double>::pi * 196.0 * (double) i / p.fs);
         const auto out = p.run(x);
-        // the transpose engine's latency plus the doubler's fixed 12 samples (PLAN 16)
-        if (mode == 0.0f)
-            CHECK(p.proc->getLatencySamples() == (semitones > 0 ? 336 : 96) + 12);
+        // the transpose engine's latency only: the Doubler is off, so its 12 samples (PLAN 16) do not count
+        CHECK(p.proc->getLatencySamples() == (semitones > 0 ? 336 : 96));
 
         double first = -1.0, last = -1.0;
         int count = 0;
@@ -484,6 +484,9 @@ TEST_CASE("Plugin: a project saved by 0.2.0 (no Delay settings) opens with the D
     CHECK(p.get("dlTime") == 375.0f);
     CHECK(p.get("safetyLimiter") == 1.0f);
     CHECK(p.get("toneMatch") == 0.0f);   // saved before Tone match: it keeps its sound
+    CHECK(p.get("compOn") == 0.0f);      // saved before the Compressor
+    CHECK(p.get("cpMaxLookahead") == 0.0f);
+    CHECK(p.get("cpOversampling") == 0.0f);
     CHECK(p.proc->delaySection().slotSource(0) == 0);
     const auto out = p.run(noise(0.5, p.fs));
     CHECK(finite(out));
@@ -614,8 +617,11 @@ TEST_CASE("Plugin: every section on, at every sample rate and with uneven block 
 {
     const double fs = GENERATE(44100.0, 48000.0, 96000.0, 192000.0);
     Plugin p(fs, 1024);
-    for (const char* id : { "transposeOn", "doubler", "delayOn", "reverbOn", "dlLfo1On" })
+    for (const char* id : { "transposeOn", "doubler", "delayOn", "reverbOn", "dlLfo1On", "compOn" })
         p.set(id, 1.0f);
+    p.set("cpOversampling", 2.0f);
+    p.set("cpMaxLookahead", 2.0f);
+    p.set("cpLookahead", 2.0f);
     p.set("transpose", -2.0f);
     p.set("dlOversampling", 3.0f);
     p.set("dlFeedback", 80.0f);
@@ -983,6 +989,367 @@ TEST_CASE("Plugin: the host changes the sample rate in the middle of a session")
     }
 }
 
+// ---------------------------------------------------------------- the Compressor (PLAN 19)
+
+namespace
+{
+std::vector<float> sine(double seconds, double fs, double dbfs, double freq = 1000.0)
+{
+    std::vector<float> x((size_t) (seconds * fs));
+    const double a = std::pow(10.0, dbfs / 20.0);
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] = (float) (a * std::sin(2.0 * juce::MathConstants<double>::pi * freq * (double) i / fs));
+    return x;
+}
+
+// The highest sample of channel 0 between two times, in dBFS.
+double peakDb(const juce::AudioBuffer<float>& b, double fromSec, double toSec, double fs)
+{
+    const int from = (int) (fromSec * fs), to = std::min(b.getNumSamples(), (int) (toSec * fs));
+    return juce::Decibels::gainToDecibels((double) b.getMagnitude(0, from, to - from), -200.0);
+}
+
+// The Compressor as a plain curve: on, Clean, hard knee, fast times.
+void plainCompressor(Plugin& p, float threshold, float ratio)
+{
+    p.set("compOn", 1.0f);
+    p.set("cpThreshold", threshold);
+    p.set("cpRatio", ratio);
+    p.set("cpKnee", 0.0f);
+    p.set("cpAttack", 0.1f);
+    p.set("cpRelease", 20.0f);
+}
+
+// Runs main (both channels) and a side-chain signal through a plugin whose side-chain input is on, in blocks, with
+// MIDI events (sample, message) and, if given, a playing song position that moves on with every block.
+juce::AudioBuffer<float> runWithSideChain(Plugin& p, const std::vector<float>& main, const std::vector<float>& side,
+                                          const std::vector<std::pair<int, juce::MidiMessage>>& events = {}, Head* head = nullptr)
+{
+    const int total = p.proc->getTotalNumInputChannels();
+    juce::AudioBuffer<float> out(2, (int) main.size());
+    for (int start = 0; start < (int) main.size(); start += p.block)
+    {
+        const int n = std::min(p.block, (int) main.size() - start);
+        juce::AudioBuffer<float> b(std::max(2, total), n);
+        for (int i = 0; i < n; ++i)
+        {
+            b.setSample(0, i, main[(size_t) (start + i)]);
+            b.setSample(1, i, main[(size_t) (start + i)]);
+            for (int ch = 2; ch < total; ++ch)
+                b.setSample(ch, i, side.empty() ? 0.0f : side[(size_t) (start + i)]);
+        }
+        juce::MidiBuffer midi;
+        for (const auto& [at, msg] : events)
+            if (at >= start && at < start + n)
+                midi.addEvent(msg, at - start);
+        if (head != nullptr)
+            head->ppq = start / p.fs * head->bpm / 60.0;
+        p.proc->processBlock(b, midi);
+        for (int ch = 0; ch < 2; ++ch)
+            out.copyFrom(ch, start, b, ch, 0, n);
+    }
+    return out;
+}
+
+void enableSideChain(Plugin& p)
+{
+    auto layout = p.proc->getBusesLayout();
+    layout.inputBuses.getReference(1) = juce::AudioChannelSet::stereo();
+    REQUIRE(p.proc->setBusesLayout(layout));
+    REQUIRE(p.proc->getTotalNumInputChannels() == 4);
+    p.proc->prepareToPlay(p.fs, p.block);
+}
+} // namespace
+
+TEST_CASE("Plugin: a section adds latency only while it is on; off or bypassed, the plugin has none")
+{
+    Plugin p;
+    auto latency = [&p]
+    {
+        p.run(noise(0.02, p.fs));   // the latency follows the settings at the next block
+        return p.proc->getLatencySamples();
+    };
+    CHECK(latency() == 0);   // Transpose is on but at 0 st: it does nothing
+    p.set("cpMaxLookahead", 3.0f);   // 5 ms
+    p.set("cpOversampling", 2.0f);   // 4x
+    CHECK(latency() == 0);           // the Compressor is off
+    p.set("compOn", 1.0f);
+    const int compressor = latency();
+    INFO("compressor " << compressor);
+    CHECK(compressor == p.proc->compressorSection().engineLatency());
+    CHECK(compressor > 240);         // 5 ms and the filters
+    p.set("transpose", -2.0f);
+    const int withTranspose = latency();
+    CHECK(withTranspose > compressor);
+    p.set("doubler", 1.0f);
+    const int all = latency();
+    CHECK(all > withTranspose);
+    p.set("bypass", 1.0f);
+    CHECK(latency() == 0);
+    p.set("bypass", 0.0f);
+    CHECK(latency() == all);
+    p.set("transposeOn", 0.0f);
+    p.set("doubler", 0.0f);
+    CHECK(latency() == compressor);
+    p.set("compOn", 0.0f);
+    CHECK(latency() == 0);
+}
+
+TEST_CASE("Plugin: the Compressor on but not compressing passes the sound on, delayed by its latency")
+{
+    Plugin p;
+    p.set("compOn", 1.0f);
+    p.set("cpRatio", 1.0f);
+    p.set("cpMaxLookahead", 3.0f);
+    p.set("cpOversampling", 2.0f);   // 4x
+    std::vector<float> tones((size_t) p.fs);
+    for (size_t i = 0; i < tones.size(); ++i)
+        tones[i] = (float) (0.2 * std::sin(2.0 * juce::MathConstants<double>::pi * 1000.0 * (double) i / p.fs)
+                            + 0.1 * std::sin(2.0 * juce::MathConstants<double>::pi * 3100.0 * (double) i / p.fs));
+    p.run(noise(0.1, p.fs));
+    const int latency = p.proc->getLatencySamples();
+    auto out = p.run(tones);
+    float diff = 0.0f;
+    for (int i = (int) (0.2 * p.fs); i < out.getNumSamples(); ++i)
+        diff = std::max(diff, std::abs(out.getSample(0, i) - tones[(size_t) (i - latency)]));
+    INFO("largest difference with 4x oversampling " << diff);
+    CHECK(diff < 1e-4f);   // the filters' ripple (measured 2e-5, -84 dB); one sample out of line would be 0.04
+
+    // without oversampling the compressor at ratio 1 is exact
+    p.set("cpOversampling", 0.0f);
+    p.run(noise(0.1, p.fs));
+    const int latency1x = p.proc->getLatencySamples();
+    CHECK(latency1x == 240);
+    out = p.run(tones);
+    diff = 0.0f;
+    for (int i = (int) (0.2 * p.fs); i < out.getNumSamples(); ++i)
+        diff = std::max(diff, std::abs(out.getSample(0, i) - tones[(size_t) (i - latency1x)]));
+    CHECK(diff < 1e-6f);
+}
+
+TEST_CASE("Plugin: switching a section or the bypass fades without a click, though the latency changes")
+{
+    // A smooth wave bends very little from one sample to the next (its second difference is tiny); a click, a jump
+    // between two time lines, is a sudden bend many times larger.
+    for (const char* control : { "compOn", "transposeOn", "doubler", "bypass" })
+    {
+        Plugin p;
+        const std::string name(control);
+        plainCompressor(p, -30.0f, 10.0f);   // about 20 dB less
+        p.set("cpMaxLookahead", 3.0f);       // with latency
+        p.set("cpOversampling", 2.0f);
+        p.set("compOn", name == "compOn" ? 0.0f : 1.0f);
+        p.set("transpose", -2.0f);
+        p.set("transposeOn", name == "transposeOn" ? 0.0f : 1.0f);
+        p.set("doubler", name == "doubler" ? 0.0f : 1.0f);
+        const float off = name == "bypass" ? 1.0f : 0.0f;
+        p.set(control, off);
+
+        const auto x = sine(3.0, p.fs, -6.0, 200.0);
+        const int third = (int) x.size() / 3;
+        auto part = [&](int k) { return std::vector<float>(x.begin() + k * third, x.begin() + (k + 1) * third); };
+        const auto a = p.run(part(0));
+        const int latencyOff = p.proc->getLatencySamples();
+        p.set(control, 1.0f - off);
+        const auto b = p.run(part(1));
+        const int latencyOn = p.proc->getLatencySamples();
+        p.set(control, off);
+        const auto c = p.run(part(2));
+        CHECK(p.proc->getLatencySamples() == latencyOff);
+        CHECK(latencyOn > latencyOff);
+        if (name == "compOn" || name == "bypass")
+            CHECK(! p.proc->compressorSection().isRunning());   // faded out: no CPU
+
+        std::vector<float> out;
+        for (const auto* buf : { &a, &b, &c })
+            out.insert(out.end(), buf->getReadPointer(0), buf->getReadPointer(0) + buf->getNumSamples());
+        float bend = 0.0f;
+        size_t at = 0;
+        for (size_t i = (size_t) (0.1 * p.fs); i + 1 < out.size(); ++i)   // after the start
+        {
+            const float d2 = std::abs(out[i + 1] - 2.0f * out[i] + out[i - 1]);
+            if (d2 > bend)
+            {
+                bend = d2;
+                at = i;
+            }
+        }
+        const double w = 2.0 * juce::MathConstants<double>::pi * 200.0 / p.fs;
+        const float smooth = (float) (std::pow(10.0, -6.0 / 20.0) * w * w);   // the input's own largest bend
+        INFO(control << ": latency " << latencyOff << " -> " << latencyOn << ", largest bend " << bend << " at "
+                     << (double) at / p.fs << " s, the input's own " << smooth);
+        CHECK(bend < 10.0f * smooth);
+    }
+}
+
+TEST_CASE("Plugin: the Compressor's controls reach it in their own units")
+{
+    Plugin p;
+    plainCompressor(p, -18.0f, 4.0f);
+    const auto x = sine(1.0, p.fs, -6.0);
+    // above the threshold the level rises 4 times slower: -18 + 12 / 4 = -15 dBFS
+    CHECK(std::abs(peakDb(p.run(x), 0.8, 1.0, p.fs) + 15.0) < 0.05);
+    p.set("cpGain", 3.0f);
+    CHECK(std::abs(peakDb(p.run(x), 0.8, 1.0, p.fs) + 12.0) < 0.05);
+    // Auto gain Static adds half of the change at 0 dBFS for a hard knee: (0 + 18) (1 - 1/4) / 2 = 6.75 dB
+    p.set("cpGain", 0.0f);
+    p.set("cpAutoGain", 1.0f);
+    const auto params = p.proc->compressorSection().currentParams();
+    CHECK(std::abs(tp::CompressorEngine::autoGainDb(params) - 6.75) < 1e-6);
+    p.run(x);   // its make-up glides in
+    CHECK(std::abs(peakDb(p.run(x), 0.8, 1.0, p.fs) - (-15.0 + 6.75)) < 0.05);
+
+    // the rest of the mapping
+    p.set("cpRatio", 100.0f);
+    p.set("cpUpRatio", 3.0f);
+    p.set("cpAttack", 0.005f);
+    p.set("cpLookahead", 7.0f);
+    p.set("cpMaxLookahead", 3.0f);   // 5 ms: the lookahead stops there
+    p.set("cpMix", 150.0f);
+    p.set("cpLink", 40.0f);
+    p.set("cpSc2On", 1.0f);
+    p.set("cpSc2Byp", 1.0f);
+    p.set("cpSc6On", 1.0f);
+    p.set("cpSc6Slope", 8.0f);
+    p.set("cpSource", 3.0f);
+    const auto q = p.proc->compressorSection().currentParams();
+    CHECK(q.ratio == tp::CompressorParams::infinity);
+    CHECK(q.upRatio == 3.0f);
+    CHECK(q.attackMs == 0.005f);
+    CHECK(q.lookaheadMs == 5.0f);
+    CHECK(q.mix == 1.5f);
+    CHECK(q.stereoLink == 0.4f);
+    CHECK(! q.sideChainEq[1].enabled);   // bypassed
+    CHECK(q.sideChainEq[5].enabled);
+    CHECK(q.sideChainEq[5].type == tp::CompressorBand::highCut);
+    CHECK(q.sideChainEq[5].slope == 96);
+    CHECK(std::abs(q.sideChainEq[0].q - 0.7071f) < 1e-3f);   // the default stays a plain Butterworth cut
+    CHECK(q.source == tp::CompressorParams::trigger);   // MIDI
+    CHECK(q.autoGain == tp::CompressorParams::autoGainStatic);
+}
+
+TEST_CASE("Plugin: the Compressor's External source listens to the side-chain input")
+{
+    Plugin p;
+    enableSideChain(p);
+    plainCompressor(p, -20.0f, 10.0f);
+    const auto quiet = sine(1.0, p.fs, -30.0), loud = sine(1.0, p.fs, 0.0, 300.0);
+    // Internal: the quiet guitar is under the threshold, nothing changes
+    CHECK(std::abs(peakDb(runWithSideChain(p, quiet, loud), 0.5, 1.0, p.fs) + 30.0) < 0.05);
+    // External: the loud side chain is 20 dB over, so the guitar is 20 (1 - 1/10) = 18 dB quieter
+    p.set("cpSource", 1.0f);
+    CHECK(std::abs(peakDb(runWithSideChain(p, quiet, loud), 0.5, 1.0, p.fs) + 48.0) < 0.1);
+    // and a silent side chain leaves it alone
+    CHECK(std::abs(peakDb(runWithSideChain(p, quiet, {}), 0.5, 1.0, p.fs) + 30.0) < 0.05);
+}
+
+TEST_CASE("Plugin: MIDI notes and tempo pulses drive the Compressor")
+{
+    SECTION("notes held")
+    {
+        Plugin p;
+        plainCompressor(p, -20.0f, 100.0f);   // infinity: a held note (0 dBFS) takes 20 dB off
+        p.set("cpSource", 3.0f);
+        const auto x = sine(1.5, p.fs, -20.0);
+        const auto out = runWithSideChain(p, x, {},
+                                          { { (int) (0.5 * p.fs), juce::MidiMessage::noteOn(1, 40, 0.8f) },
+                                            { (int) (0.6 * p.fs), juce::MidiMessage::noteOn(3, 47, 0.8f) },
+                                            { (int) (0.8 * p.fs), juce::MidiMessage::noteOff(1, 40) },
+                                            { (int) (1.0 * p.fs), juce::MidiMessage::noteOff(3, 47) } });
+        CHECK(std::abs(peakDb(out, 0.3, 0.5, p.fs) + 20.0) < 0.05);
+        CHECK(std::abs(peakDb(out, 0.6, 1.0, p.fs) + 40.0) < 0.1);   // one note still held after 0.8 s
+        CHECK(std::abs(peakDb(out, 1.2, 1.5, p.fs) + 20.0) < 0.05);
+    }
+    SECTION("tempo pulses, with the song playing and stopped")
+    {
+        for (bool playing : { true, false })
+        {
+            Plugin p;
+            Head head;
+            head.bpm = 120.0;
+            head.playing = playing;
+            p.proc->setPlayHead(&head);
+            plainCompressor(p, -20.0f, 100.0f);
+            p.set("cpSource", 2.0f);   // 1/4 notes, pulses a quarter of the beat long: on for 0 ... 0.125 s of every 0.5 s
+            const auto out = runWithSideChain(p, sine(2.0, p.fs, -20.0), {}, {}, &head);
+            INFO((playing ? "playing" : "stopped"));
+            const double late = p.proc->getLatencySamples() / p.fs;   // the output comes this much after the input
+            for (double beat : { 1.0 + late, 1.5 + late })
+            {
+                CHECK(std::abs(peakDb(out, beat + 0.02, beat + 0.12, p.fs) + 40.0) < 0.1);
+                CHECK(std::abs(peakDb(out, beat + 0.3, beat + 0.5, p.fs) + 20.0) < 0.05);
+            }
+            p.proc->setPlayHead(nullptr);
+        }
+    }
+}
+
+TEST_CASE("Plugin: the Compressor works on a mono track")
+{
+    Plugin p(48000.0, 512, 1);
+    plainCompressor(p, -18.0f, 4.0f);
+    const auto out = p.run(sine(1.0, p.fs, -6.0));
+    CHECK(out.getNumChannels() == 1);
+    CHECK(std::abs(peakDb(out, 0.8, 1.0, p.fs) + 15.0) < 0.05);
+}
+
+TEST_CASE("Plugin: the Compressor gives the same sound for any block size")
+{
+    const auto x = noise(1.0, 48000.0, 0.3f);
+    juce::AudioBuffer<float> reference;
+    for (int block : { 512, 1, 37, 4096 })
+    {
+        Plugin p(48000.0, 4096);
+        plainCompressor(p, -30.0f, 4.0f);
+        p.set("cpStyle", 7.0f);          // Vari-Mu: the feedback loop
+        p.set("cpOversampling", 2.0f);
+        p.set("cpMaxLookahead", 2.0f);
+        p.set("cpLookahead", 2.0f);
+        p.set("cpAutoGain", 2.0f);       // Dynamic
+        p.set("cpUpRatio", 2.0f);
+        const auto out = p.run(x, block);
+        if (block == 512)
+        {
+            reference = out;
+            continue;
+        }
+        float diff = 0.0f;
+        for (int i = 0; i < out.getNumSamples(); ++i)
+            diff = std::max(diff, std::abs(out.getSample(0, i) - reference.getSample(0, i)));
+        INFO("block " << block << ": largest difference " << diff);
+        CHECK(diff < 1e-5f);
+    }
+}
+
+TEST_CASE("Plugin: Compressor section presets change only the Compressor")
+{
+    Plugin p;
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("GuitarToolsPluginTests");
+    folder.deleteRecursively();
+    p.proc->presets().folderOverride = folder;
+
+    p.set("cpThreshold", -33.0f);
+    p.set("cpMix", 70.0f);
+    p.set("rvSpace", 33.0f);
+    REQUIRE(p.proc->presets().saveSection("Compressor", "Test comp"));
+    REQUIRE(p.proc->presets().sectionPresets("Compressor").size() == 1);
+    p.set("cpThreshold", -10.0f);
+    p.set("cpMix", 20.0f);
+    p.set("rvSpace", 80.0f);
+    p.set("compOn", 1.0f);
+    REQUIRE(p.proc->presets().loadSection(p.proc->presets().sectionPresets("Compressor")[0]));
+    CHECK(p.get("cpThreshold") == -33.0f);
+    CHECK(p.get("cpMix") == 70.0f);
+    CHECK(p.get("rvSpace") == 80.0f);   // the Reverb is not touched
+    CHECK(p.get("compOn") == 1.0f);     // nor is the section's on switch
+
+    p.set("cpMix", 15.0f);
+    p.set("cpLockMix", 1.0f);
+    p.proc->presets().loadSection(p.proc->presets().sectionPresets("Compressor")[0]);
+    CHECK(p.get("cpMix") == 15.0f);
+    folder.deleteRecursively();
+}
+
 // ---------------------------------------------------------------- the window
 
 namespace
@@ -1078,7 +1445,7 @@ struct Window
 TEST_CASE("Plugin window: open while audio runs on another thread, on every tab, with the views and modulation live")
 {
     Plugin p;
-    for (const char* id : { "doubler", "delayOn", "reverbOn", "dlLfo1On", "dlEg1On", "dlXy1On" })
+    for (const char* id : { "doubler", "delayOn", "reverbOn", "dlLfo1On", "dlEg1On", "dlXy1On", "compOn", "cpSc1On" })
         p.set(id, 1.0f);
     p.proc->delaySection().setSlotRouting(0, 1, "dlFlt1Freq");
     p.proc->delaySection().setSlotRouting(1, 1, "rvSpace");
@@ -1102,11 +1469,18 @@ TEST_CASE("Plugin window: open while audio runs on another thread, on every tab,
             ++blocks;
         }
     });
-    for (int tab : { 0, 1, 2, 1 })
+    for (int tab : { MainView::tabCompressor, MainView::tabTranspose, MainView::tabDelay, MainView::tabReverb, MainView::tabDelay })
     {
         w.showTab(tab);
         pump(600);
     }
+    w.showTab(MainView::tabCompressor);   // and the Compressor's small tabs
+    for (const char* name : { "Side chain", "Output", "Compression" })
+    {
+        findButton(w.editor.get(), name)->triggerClick();
+        pump(300);
+    }
+    w.showTab(MainView::tabDelay);
     if (auto* taps = findButton(w.editor.get(), "Taps"))   // the tap view and the Style tab too
         taps->triggerClick();
     if (auto* style = findButton(w.editor.get(), "Style"))
@@ -1123,7 +1497,7 @@ TEST_CASE("Plugin window: the mouse adds a tap, drags it, adds a filter, and dra
 {
     Plugin p;
     Window w(p);
-    w.showTab(1);
+    w.showTab(MainView::tabDelay);
     auto* echo = findChild<DelayEchoView>(w.editor.get());
     auto* filters = findChild<DelayFilterView>(w.editor.get());
     REQUIRE(echo != nullptr);
@@ -1186,4 +1560,140 @@ TEST_CASE("Plugin window: the mouse adds a tap, drags it, adds a filter, and dra
     CHECK(routed >= 0);
     if (routed >= 0)
         CHECK(p.proc->delaySection().slotSource(routed) == 1);
+}
+
+TEST_CASE("Plugin: Compressor Learn sets Threshold and Gain from what it heard")
+{
+    tp::CompressorParams params;
+    params.ratio = 4.0f;
+    params.kneeDb = 0.0f;
+    SECTION("the worked example: every peak at -10 dBFS, 6 dB off, ratio 4:1, hard knee")
+    {
+        // (-10 - T) (1 - 1/4) = 6, so T = -18; every peak loses 6 dB, so the Gain is +6
+        const auto r = CompressorSection::learn(params, std::vector<float>(1000, -10.0f), 6.0);
+        REQUIRE(r.ok);
+        CHECK(r.thresholdDb == -18.0f);
+        CHECK(r.gainDb == 6.0f);
+        // the Input level counts: 6 dB more going in moves the threshold up by 6 dB
+        params.inputDb = 6.0f;
+        CHECK(CompressorSection::learn(params, std::vector<float>(1000, -10.0f), 6.0).thresholdDb == -12.0f);
+    }
+    SECTION("the loudest notes are the 95th percentile, and silence does not count")
+    {
+        std::vector<float> levels(1000, -30.0f);
+        for (size_t i = 0; i < 100; ++i)
+            levels[i] = -10.0f;   // the loudest 10 %
+        levels.insert(levels.end(), 2000, -80.0f);   // silence between the notes
+        const auto r = CompressorSection::learn(params, levels, 6.0);
+        REQUIRE(r.ok);
+        CHECK(r.thresholdDb == -18.0f);
+        // the quiet notes (-30) are under the threshold; the loud ones lose 6 dB: Gain = 6 x 10 % = 0.6
+        CHECK(r.gainDb == 0.6f);
+    }
+    SECTION("it says why when it cannot")
+    {
+        CHECK(! CompressorSection::learn(params, std::vector<float>(50, -10.0f), 6.0).ok);   // half a second
+        params.style = tp::CompressorParams::expander;
+        CHECK(! CompressorSection::learn(params, std::vector<float>(1000, -10.0f), 6.0).ok);
+        params.style = tp::CompressorParams::clean;
+        params.ratio = 1.0f;
+        const auto r = CompressorSection::learn(params, std::vector<float>(1000, -10.0f), 6.0);
+        CHECK(! r.ok);
+        CHECK(r.message.isNotEmpty());
+    }
+    SECTION("the button listens for 10 seconds of playing and sets the controls once")
+    {
+        Plugin p;
+        p.set("cpKnee", 0.0f);
+        Window w(p);
+        w.showTab(MainView::tabCompressor);
+        auto* button = findChild<CompressorLearnButton>(w.editor.get());
+        REQUIRE(button != nullptr);
+        button->tellUser = false;
+        button->start(6.0);
+        p.run(sine(10.5, p.fs, -10.0));   // a steady note: every 10 ms peak is -10 dBFS
+        button->finish();
+        INFO(button->lastMessage);
+        CHECK(p.get("cpThreshold") == -18.0f);
+        CHECK(p.get("cpGain") == 6.0f);
+        CHECK(! p.proc->compressorSection().learning.load());
+        // with Auto gain on it leaves the Gain alone
+        p.set("cpGain", 0.0f);
+        p.set("cpAutoGain", 2.0f);
+        button->start(3.0);
+        p.run(sine(10.5, p.fs, -10.0));
+        button->finish();
+        CHECK(p.get("cpThreshold") == -14.0f);   // (-10 - T) 0.75 = 3
+        CHECK(p.get("cpGain") == 0.0f);
+    }
+}
+
+TEST_CASE("Plugin window: the side-chain EQ adds a band with a double-click, drags it, and bypasses it")
+{
+    Plugin p;
+    Window w(p);
+    w.showTab(MainView::tabCompressor);
+    findButton(w.editor.get(), "Side chain")->triggerClick();
+    pump(50);
+    auto* eq = findChild<CompressorEqView>(w.editor.get());
+    REQUIRE(eq != nullptr);
+    REQUIRE(eq->isShowing());
+    const auto plot = eq->getLocalBounds().toFloat().reduced(8.0f).withTrimmedBottom(12.0f);
+
+    // the middle of the width is 20 Hz x 1000^0.5 = 632 Hz; a quarter of the height up is +15 dB
+    const juce::Point<int> at { (int) plot.getCentreX(), (int) (plot.getCentreY() - plot.getHeight() / 4.0f) };
+    w.doubleClick(*eq, at);
+    CHECK(p.get("cpSc1On") == 1.0f);
+    CHECK(p.get("cpSc1Type") == (float) tp::CompressorBand::bell);
+    CHECK(std::abs(p.get("cpSc1Freq") / 632.5f - 1.0f) < 0.02f);
+    CHECK(std::abs(p.get("cpSc1Gain") - 15.0f) < 0.5f);
+
+    // a third of the width to the right is 10 times the frequency
+    const auto dot = eq->dotOf(0).toInt();
+    w.drag(*eq, dot, *eq, dot + juce::Point<int>((int) (plot.getWidth() / 3.0f), 0));
+    CHECK(std::abs(p.get("cpSc1Freq") / 6325.0f - 1.0f) < 0.03f);
+    CHECK(std::abs(p.get("cpSc1Gain") - 15.0f) < 0.5f);
+
+    // JUCE reads the keys from its own key state, not from the mouse event
+    juce::ModifierKeys::currentModifiers = juce::ModifierKeys(juce::ModifierKeys::altModifier);
+    w.click(*eq, eq->dotOf(0).toInt(), juce::ModifierKeys::altModifier);
+    juce::ModifierKeys::currentModifiers = juce::ModifierKeys();
+    CHECK(p.get("cpSc1Byp") == 1.0f);
+    CHECK(! p.proc->compressorSection().currentParams().sideChainEq[0].enabled);
+
+    // near the left edge: a low cut, in the next free band
+    w.doubleClick(*eq, { (int) plot.getX() + 2, (int) plot.getCentreY() });
+    CHECK(p.get("cpSc2On") == 1.0f);
+    CHECK(p.get("cpSc2Type") == (float) tp::CompressorBand::lowCut);
+}
+
+TEST_CASE("Plugin window: a view measures only while its tab shows")
+{
+    Plugin p;
+    Window w(p);
+    auto& comp = p.proc->compressorSection();
+    CHECK(! comp.viewWanted.load());   // the window opens on Transpose & Doubler
+    w.showTab(MainView::tabCompressor);
+    CHECK(comp.viewWanted.load());
+    w.showTab(MainView::tabReverb);
+    CHECK(! comp.viewWanted.load());
+    CHECK(p.proc->reverbSection().viewWanted.load());
+    w.showTab(MainView::tabDelay);
+    CHECK(p.proc->delaySection().viewWanted.load());
+    CHECK(! p.proc->reverbSection().viewWanted.load());
+    w.showTab(MainView::tabCompressor);
+    CHECK(! comp.scViewWanted.load());   // the side-chain spectrum: only on its small tab
+    findButton(w.editor.get(), "Side chain")->triggerClick();
+    pump(50);
+    CHECK(comp.scViewWanted.load());
+    w.showTab(MainView::tabReverb);
+    CHECK(! comp.scViewWanted.load());
+    w.showTab(MainView::tabCompressor);
+    CHECK(comp.scViewWanted.load());
+    findButton(w.editor.get(), "Compression")->triggerClick();
+    pump(50);
+    CHECK(! comp.scViewWanted.load());
+    p.set("cpView", 0.0f);   // the View switch off
+    pump(50);
+    CHECK(! comp.viewWanted.load());
 }

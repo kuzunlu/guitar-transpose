@@ -18,7 +18,7 @@ Toolbar::Toolbar (TransposeProcessor& p) : proc (p)
     copy.setTooltip ("Copy\nCopies the settings you hear now into the other slot (A to B, or B to A).");
     midi.setTooltip ("MIDI Learn\nLink a knob on your MIDI controller to a control: choose Learn, touch a control here, "
                      "then move the MIDI knob. Send MIDI to this track in Ableton (MIDI To: this track, Guitar Tools).");
-    bypass.setTooltip ("Bypass\nAll sections fade out softly; the sound passes as it came in, still in time. "
+    bypass.setTooltip ("Bypass\nAll sections fade out softly; the sound passes as it came in, with no delay. "
                        "Ableton's own on/off switch does the same.");
     size.setTooltip ("Size\nThe window size, fit to the screen (Escape goes back) and the output meter. "
                      "You can also drag the window's corner.");

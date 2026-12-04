@@ -11,10 +11,12 @@ constexpr double smoothingSeconds = 0.02;
 TransposeProcessor::TransposeProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)),   // the Compressor's External source
       params (*this, nullptr, "TransposeState", createParameters()),
       reverb (params),
-      delay (params)
+      delay (params),
+      compressor (params)
 {
     transposeParam = params.getRawParameterValue ("transpose");
     fineParam = params.getRawParameterValue ("fine");
@@ -112,6 +114,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
     };
     ReverbSection::addParameters (layout);
     DelaySection::addParameters (layout);
+    CompressorSection::addParameters (layout);
     return layout;
 }
 
@@ -150,8 +153,12 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // room for the engine's up-shift latency (7 ms at every rate)
     dryDelay.prepare (channels, std::max (liveEngine.latencySamples(), (int) std::ceil (0.01 * sampleRate)));
     dryBuffer.setSize (channels, samplesPerBlock, false, false, true);
+    transposeBuffer.setSize (channels, samplesPerBlock, false, false, true);
 
     wetAmount.reset (sampleRate, smoothingSeconds);
+    wetAmount.setCurrentAndTargetValue (mixParam->load() / 100.0f);
+    transposeAmount.reset (sampleRate, smoothingSeconds);
+    transposeAmount.setCurrentAndTargetValue (0.0f);
     outputGain.reset (sampleRate, smoothingSeconds);
     outputGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outputParam->load()));
 
@@ -159,17 +166,16 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     toneMatch.prepare (sampleRate, channels);
     learner.prepare (sampleRate);
     doubler.setParams (doublerParams());
-    doublerBypass.prepare (channels, doubler.latencySamples (true)); // room for Studio
-    doublerBypass.setDelay (doubler.latencySamples());
     doublerBuffer.setSize (2, samplesPerBlock, false, false, true);
     doublerAmount.reset (sampleRate, smoothingSeconds);
-    doublerAmount.setCurrentAndTargetValue (doublerOnParam->load() > 0.5f && channels == 2 ? 1.0f : 0.0f);
+    doublerAmount.setCurrentAndTargetValue (0.0f);
     stereoTrack = channels == 2;
     viewSampleRate = sampleRate;
     sumLL = sumRR = sumLR = 0.0;
 
     reverb.prepare (sampleRate, samplesPerBlock);
     delay.prepare (sampleRate, samplesPerBlock);
+    compressor.prepare (sampleRate, samplesPerBlock, channels);
     limiter.prepare (sampleRate);
     transposeRunning = doublerRunning = false;
 
@@ -182,9 +188,20 @@ void TransposeProcessor::releaseResources()
     liveEngine.reset();
     dryDelay.reset();
     doubler.reset();
-    doublerBypass.reset();
     reverb.reset();
     delay.reset();
+    compressor.reset();
+}
+
+bool TransposeProcessor::transposeWanted() const
+{
+    const bool unshifted = static_cast<int> (transposeParam->load()) == 0 && static_cast<int> (fineParam->load()) == 0;
+    return transposeOnParam->load() > 0.5f && ! unshifted && bypassValue->load() < 0.5f;
+}
+
+bool TransposeProcessor::doublerWanted() const
+{
+    return doublerOnParam->load() > 0.5f && getTotalNumOutputChannels() == 2 && bypassValue->load() < 0.5f;
 }
 
 void TransposeProcessor::updateLatency()
@@ -192,9 +209,9 @@ void TransposeProcessor::updateLatency()
     const int transposeLatency = liveEngine.latencySamples();
     dryDelay.setDelay (transposeLatency);
 
-    doublerBypass.setDelay (doubler.latencySamples());
-
-    const int latency = transposeLatency + doubler.latencySamples();
+    compressor.updateLatency();   // applies Max lookahead and Oversampling
+    const int latency = compressor.latencySamples (bypassValue->load() > 0.5f) + (transposeWanted() ? transposeLatency : 0)
+                        + (doublerWanted() ? doubler.latencySamples() : 0);
     if (latency != getLatencySamples())
         setLatencySamples (latency);
 }
@@ -207,6 +224,14 @@ bool TransposeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
         return false;
 
+    // the side chain: off, mono or stereo, whatever the track is
+    if (layouts.inputBuses.size() > 1)
+    {
+        const auto sc = layouts.getChannelSet (true, 1);
+        if (! sc.isDisabled() && sc != juce::AudioChannelSet::mono() && sc != juce::AudioChannelSet::stereo())
+            return false;
+    }
+
     return layouts.getMainInputChannelSet() == out;
 }
 
@@ -218,11 +243,11 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     const int numSamples = buffer.getNumSamples();
     const int channels = getTotalNumOutputChannels();
 
-    for (auto ch = getTotalNumInputChannels(); ch < channels; ++ch)
+    // (the buffer also holds the side-chain input's channels, after the main ones)
+    for (auto ch = getMainBusNumInputChannels(); ch < channels; ++ch)
         buffer.clear (ch, 0, numSamples);
-    peak (sectionLevels[levelTranspose].in, buffer, numSamples);
-    if (learner.listening())   // Learn (Tone match) listens to the guitar as it comes in
-        learner.push (buffer.getArrayOfReadPointers(), getTotalNumInputChannels(), numSamples);
+    if (learner.listening())   // Learn (Tone match) listens to the guitar as it comes in, before the compressor
+        learner.push (buffer.getArrayOfReadPointers(), getMainBusNumInputChannels(), numSamples);
 
     // The Mode switch picks the Doubler's engine and changes the latency. It may click; it is not a playing control.
     // (Transpose always uses its Live engine: the old Studio engine, Signalsmith, was out of tune on low notes. The
@@ -243,63 +268,91 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     doubler.setParams (doublerParams()); // before updateLatency: the doubler's latency follows the Mode too
     updateLatency(); // some engines need more delay for up-shifts
 
-    // At 0 st / 0 cents the plugin outputs the dry signal, delayed by the same latency,
-    // so switching to 0 does not move the track in time.
-    // The engine only runs while it is wanted (no CPU when off). Switched on again, it starts empty and fades in
-    // once its output is real, after its latency.
-    const bool unshifted = semitones == 0 && cents == 0;
+    DelaySection::Transport transport;
+    if (auto* head = getPlayHead())
+        if (auto position = head->getPosition())
+        {
+            transport.bpm = position->getBpm().orFallback (0.0);
+            transport.beats = position->getPpqPosition().orFallback (0.0);
+            transport.playing = position->getIsPlaying();
+        }
     const bool bypassed = bypassValue->load() > 0.5f;   // every section fades out, as if switched off
-    const bool transposeWanted = transposeOnParam->load() > 0.5f && ! unshifted && ! bypassed;
-    if (transposeWanted && ! transposeRunning)
+
+    // Compressor (PLAN 19), first in the chain. It works on mono tracks too.
+    peak (sectionLevels[levelCompressor].in, buffer, numSamples);
+    {
+        const bool sideChainOn = getBusCount (true) > 1 && getChannelCountOfBus (true, 1) > 0;
+        const auto sideChain = sideChainOn ? getBusBuffer (buffer, true, 1) : juce::AudioBuffer<float>();
+        compressor.process (buffer, channels, numSamples, sideChainOn ? &sideChain : nullptr,
+                            { transport.bpm, transport.beats, transport.playing }, midiMessages, bypassed);
+    }
+    peak (sectionLevels[levelCompressor].out, buffer, numSamples);
+    peak (sectionLevels[levelTranspose].in, buffer, numSamples);
+
+    // Off, or at 0 st / 0 cents, the plugin outputs the input undelayed: the section adds no latency then.
+    // The engine only runs while it is wanted (no CPU when off). Switched on again, it starts empty and fades in
+    // once its output is real, after its latency. The fade crossfades the undelayed input and the section's output
+    // (the engine and Mix's dry part, delayed to stay in line with it), so switching never clicks.
+    const bool transposeOn = transposeWanted();
+    if (transposeOn && ! transposeRunning)
     {
         engine.reset();
         toneMatch.reset();
         transposeRunning = true;
         transposeWarmup = engine.latencySamples();
     }
-    wetAmount.setTargetValue (transposeWanted && transposeWarmup <= 0 ? mixParam->load() / 100.0f : 0.0f);
+    transposeAmount.setTargetValue (transposeOn && transposeWarmup <= 0 ? 1.0f : 0.0f);
+    wetAmount.setTargetValue (mixParam->load() / 100.0f);
     outputGain.setTargetValue (juce::Decibels::decibelsToGain (outputParam->load()));
 
     if (dryBuffer.getNumSamples() < numSamples)
+    {
         dryBuffer.setSize (channels, numSamples, false, false, true); // only if the host breaks its promise
+        transposeBuffer.setSize (channels, numSamples, false, false, true);
+    }
 
     dryDelay.process (buffer.getArrayOfReadPointers(), dryBuffer.getArrayOfWritePointers(), numSamples);
     if (transposeRunning)
     {
-        engine.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), numSamples);
+        engine.process (buffer.getArrayOfReadPointers(), transposeBuffer.getArrayOfWritePointers(), numSamples);
         toneMatch.setParams (ratio, toneMatchParam->load() / 100.0, pickupFreqParam->load(), pickupResParam->load());
-        toneMatch.process (buffer.getArrayOfWritePointers(), numSamples);
+        toneMatch.process (transposeBuffer.getArrayOfWritePointers(), numSamples);
         transposeWarmup -= numSamples;
     }
 
     for (int i = 0; i < numSamples; ++i)
     {
         const float wet = wetAmount.getNextValue();
+        const float on = transposeAmount.getNextValue();
         const float gain = outputGain.getNextValue();
 
         for (int ch = 0; ch < channels; ++ch)
         {
             auto* out = buffer.getWritePointer (ch);
-            const auto* dry = dryBuffer.getReadPointer (ch);
-            out[i] = (wet * out[i] + (1.0f - wet) * dry[i]) * gain;
+            if (on > 0.0f)   // not running: its buffers hold nothing to mix
+            {
+                const float section = wet * transposeBuffer.getSample (ch, i) + (1.0f - wet) * dryBuffer.getSample (ch, i);
+                out[i] = on * section + (1.0f - on) * out[i];
+            }
+            out[i] *= gain;
         }
     }
 
-    if (transposeRunning && ! transposeWanted && ! wetAmount.isSmoothing())
+    if (transposeRunning && ! transposeOn && ! transposeAmount.isSmoothing())
         transposeRunning = false;   // faded out: stop running
     peak (sectionLevels[levelTranspose].out, buffer, numSamples);
     peak (sectionLevels[levelDoubler].in, buffer, numSamples);
 
     // Doubler (PLAN 16), after the transpose section. It needs a stereo output; on a mono track it stays off.
-    // Like Transpose it only runs while wanted, and fades in once its output is real.
-    const bool doublerWanted = doublerOnParam->load() > 0.5f && channels == 2 && ! bypassed;
-    if (doublerWanted && ! doublerRunning)
+    // Like Transpose it only runs while wanted, fades in once its output is real, and off it adds no latency.
+    const bool doublerOn = doublerWanted();
+    if (doublerOn && ! doublerRunning)
     {
         doubler.reset();
         doublerRunning = true;
         doublerWarmup = doubler.latencySamples();
     }
-    doublerAmount.setTargetValue (doublerWanted && doublerWarmup <= 0 ? 1.0f : 0.0f);
+    doublerAmount.setTargetValue (doublerOn && doublerWarmup <= 0 ? 1.0f : 0.0f);
 
     if (doublerBuffer.getNumSamples() < numSamples)
         doublerBuffer.setSize (2, numSamples, false, false, true); // only if the host breaks its promise
@@ -309,7 +362,6 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         doubler.process (buffer.getArrayOfReadPointers(), doublerBuffer.getArrayOfWritePointers(), numSamples);
         doublerWarmup -= numSamples;
     }
-    doublerBypass.process (buffer.getArrayOfReadPointers(), buffer.getArrayOfWritePointers(), numSamples);
 
     if (channels != 2)
     {
@@ -331,19 +383,11 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             out[i] = amount * doublerBuffer.getSample (ch, i) + (1.0f - amount) * out[i];
         }
     }
-    if (doublerRunning && ! doublerWanted && ! doublerAmount.isSmoothing())
+    if (doublerRunning && ! doublerOn && ! doublerAmount.isSmoothing())
         doublerRunning = false;   // faded out: stop running
     peak (sectionLevels[levelDoubler].out, buffer, numSamples);
 
     // Delay (PLAN 18) and Reverb (PLAN 17), after the doubler, in the order the switch sets.
-    DelaySection::Transport transport;
-    if (auto* head = getPlayHead())
-        if (auto position = head->getPosition())
-        {
-            transport.bpm = position->getBpm().orFallback (0.0);
-            transport.beats = position->getPpqPosition().orFallback (0.0);
-            transport.playing = position->getIsPlaying();
-        }
     auto runDelay = [&]
     {
         peak (sectionLevels[levelDelay].in, buffer, numSamples);
@@ -375,10 +419,10 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     updateMeter (buffer, numSamples);
 }
 
-void TransposeProcessor::peak (std::atomic<float>& to, const juce::AudioBuffer<float>& b, int numSamples)
+void TransposeProcessor::peak (std::atomic<float>& to, const juce::AudioBuffer<float>& b, int numSamples) const
 {
     float m = 0.0f;
-    for (int ch = 0; ch < b.getNumChannels() && ch < 2; ++ch)
+    for (int ch = 0; ch < getMainBusNumOutputChannels() && ch < 2; ++ch)
         m = juce::jmax (m, b.getMagnitude (ch, 0, numSamples));
     if (m > to.load())
         to = m;
@@ -415,7 +459,7 @@ void TransposeProcessor::updateMeter (const juce::AudioBuffer<float>& out, int n
 {
     for (int ch = 0; ch < 2; ++ch)
     {
-        const float peak = out.getMagnitude (juce::jmin (ch, out.getNumChannels() - 1), 0, numSamples);
+        const float peak = out.getMagnitude (juce::jmin (ch, getMainBusNumOutputChannels() - 1), 0, numSamples);
         auto& p = outputPeak[(size_t) ch];
         if (peak > p.load())
             p = peak;

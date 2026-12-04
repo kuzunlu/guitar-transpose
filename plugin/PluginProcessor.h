@@ -11,6 +11,7 @@
 #include "History.h"
 #include "MidiLearn.h"
 #include "Presets.h"
+#include "CompressorSection.h"
 #include "DelaySection.h"
 #include "ReverbSection.h"
 #include "StudioRender.h"
@@ -42,7 +43,7 @@ public:
     const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
 
-    // The host's bypass switch moves this parameter: every section fades out softly, and the latency stays the same.
+    // The host's bypass switch moves this parameter: every section fades out softly, and the plugin reports no latency.
     juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -51,6 +52,7 @@ public:
     juce::AudioProcessorValueTreeState& state() { return params; }
     ReverbSection& reverbSection() { return reverb; }
     DelaySection& delaySection() { return delay; }
+    CompressorSection& compressorSection() { return compressor; }
     History& history() { return undoHistory; }
     tp::ToneLearner& toneLearner() { return learner; }
     StudioRender& studioRender() { return render; }
@@ -80,12 +82,12 @@ public:
     std::atomic<float> limiterGain { 1.0f };   // the safety limiter's lowest gain since the window last read it
 
     // The section meters: the highest sample going into and out of each section since the window last read them.
-    static constexpr int levelTranspose = 0, levelDoubler = 1, levelDelay = 2, levelReverb = 3;
+    static constexpr int levelTranspose = 0, levelDoubler = 1, levelDelay = 2, levelReverb = 3, levelCompressor = 4;
     struct SectionLevel
     {
         std::atomic<float> in { 0.0f }, out { 0.0f };
     };
-    std::array<SectionLevel, 4> sectionLevels;
+    std::array<SectionLevel, 5> sectionLevels;
 
 private:
     enum Mode { live = 0, studio = 1 };
@@ -93,11 +95,15 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
     static std::unique_ptr<juce::AudioParameterFloat> percent (const juce::String& id, const juce::String& name, float defaultValue);
     tp::DoublerParams doublerParams() const;
+    // A section adds its latency only while it is wanted (user 2026-12-04): off, bypassed or doing nothing, none.
+    bool transposeWanted() const;   // on, shifting, not bypassed
+    bool doublerWanted() const;     // on, on a stereo track, not bypassed
     void updateLatency();
 
     juce::AudioProcessorValueTreeState params;
     ReverbSection reverb; // after params: it reads them
     DelaySection delay;
+    CompressorSection compressor;
     History undoHistory { params };
     MidiLearn midi { params };
     Presets presetStore { params };
@@ -138,17 +144,15 @@ private:
     std::atomic<float>* pickupFreqParam = nullptr;
     std::atomic<float>* pickupResParam = nullptr;
 
-    tp::DelayLine dryDelay;
-    juce::AudioBuffer<float> dryBuffer;
+    tp::DelayLine dryDelay;   // the dry part of Transpose's Mix, in line with the engine's output
+    juce::AudioBuffer<float> dryBuffer, transposeBuffer;
 
-    // 1 = output the engine, 0 = output the delayed dry signal
-    juce::SmoothedValue<float> wetAmount;
+    // Transpose's Mix (1 = the engine only) and on/off: 1 = the section's output, 0 = the undelayed input
+    juce::SmoothedValue<float> wetAmount, transposeAmount;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outputGain;
 
-    // The doubler always runs, so switching it on or off is a short crossfade, not a click.
-    // When it is off, the signal is delayed by the doubler's latency, so the latency never changes.
+    // Switching the doubler on or off is a short crossfade between its output and the undelayed input, not a click.
     tp::DoublerEngine doubler;
-    tp::DelayLine doublerBypass;
     juce::AudioBuffer<float> doublerBuffer;
     juce::SmoothedValue<float> doublerAmount;
 
@@ -160,7 +164,7 @@ private:
 
     void pushViewFrame (const juce::AudioBuffer<float>& out, int numSamples);
     void updateMeter (const juce::AudioBuffer<float>& out, int numSamples);
-    static void peak (std::atomic<float>& to, const juce::AudioBuffer<float>& b, int numSamples);
+    void peak (std::atomic<float>& to, const juce::AudioBuffer<float>& b, int numSamples) const;   // the main output's channels
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TransposeProcessor)
 };

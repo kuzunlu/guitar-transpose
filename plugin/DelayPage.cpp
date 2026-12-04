@@ -607,6 +607,13 @@ void DelayPage::paint (juce::Graphics& g)
     g.fillRoundedRectangle (controlsArea.toFloat().expanded (6.0f, 4.0f), 8.0f);
 }
 
+void DelayPage::visibilityChanged()
+{
+    echoView.visibilityChanged();
+    filterView.visibilityChanged();
+    meter.visibilityChanged();
+}
+
 void DelayPage::resized()
 {
     auto r = getLocalBounds().reduced (2, 0);

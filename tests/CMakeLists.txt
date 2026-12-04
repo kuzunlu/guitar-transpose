@@ -1,8 +1,10 @@
 add_executable(tp_tests
+    CompressorEngineTests.cpp
     DelayEngineTests.cpp
     DelayLineTests.cpp
     DoublerEngineTests.cpp
     LiveEngineTests.cpp
+    LoudnessTests.cpp
     ModulationTests.cpp
     OfflineEngineTests.cpp
     RatesTests.cpp
@@ -30,6 +32,9 @@ target_sources(tp_plugin_tests PRIVATE
     ${PLUGIN_DIR}/DoublerView.cpp
     ${PLUGIN_DIR}/ReverbSection.cpp
     ${PLUGIN_DIR}/DelaySection.cpp
+    ${PLUGIN_DIR}/CompressorSection.cpp
+    ${PLUGIN_DIR}/CompressorPage.cpp
+    ${PLUGIN_DIR}/CompressorDisplay.cpp
     ${PLUGIN_DIR}/ReverbDisplay.cpp
     ${PLUGIN_DIR}/ReverbPage.cpp
     ${PLUGIN_DIR}/DelayPage.cpp

@@ -15,6 +15,7 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized() override;
+    void visibilityChanged() override;   // JUCE tells only this page, not its views, when the tab is shown
     void mouseDown (const juce::MouseEvent& e) override;   // from Freeze and the Space label
     void mouseUp (const juce::MouseEvent& e) override;
 

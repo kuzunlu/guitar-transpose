@@ -93,7 +93,7 @@ bool GuitarToolsEditor::keyPressed (const juce::KeyPress& key)
 
 MainView::MainView (TransposeProcessor& p)
     : proc (p), view (p), transposeMeter (p, TransposeProcessor::levelTranspose), doublerMeter (p, TransposeProcessor::levelDoubler),
-      reverbPage (p), delayPage (p), studioPage (p), toolbar (p), meter (p)
+      compressorPage (p), reverbPage (p), delayPage (p), studioPage (p), toolbar (p), meter (p)
 {
     setLookAndFeel (&lnf);
     tooltips.setLookAndFeel (&lnf);
@@ -101,7 +101,8 @@ MainView::MainView (TransposeProcessor& p)
 
     // --- Transpose ---
     transposeOn.setTooltip ("Transpose on/off\nShifts the guitar up or down in pitch, so you can play in a lower tuning "
-                            "without retuning. Live mode is 2 ms late for down-shifts, 7 ms for up-shifts.");
+                            "without retuning. It is 2 ms late for down-shifts, 7 ms for up-shifts. Off, or at 0 st, it "
+                            "adds no delay and uses no CPU.");
     transposeOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, "transposeOn", transposeOn);
     addAndMakeVisible (transposeOn);
 
@@ -126,7 +127,7 @@ MainView::MainView (TransposeProcessor& p)
     mode.setTooltip ("Mode (Doubler)\nLive: for playing, small delay. Studio: for recorded tracks; the Doubler adds about "
                      "0.7 s of delay: it listens ahead to find every pick, lets takes come early as well as late, and gives "
                      "the copies new overtone detail. Ableton makes up for the delay on playback.\n"
-                     "Transpose always plays with 2 ms of delay (7 ms up). For the best-quality transpose of a recorded "
+                     "Transpose plays with 2 ms of delay (7 ms up) while it shifts. For the best-quality transpose of a recorded "
                      "track, use the Studio render tab.");
     modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, "mode", mode);
     addAndMakeVisible (mode);
@@ -134,7 +135,8 @@ MainView::MainView (TransposeProcessor& p)
     // --- Doubler ---
     doublerOn.setTooltip ("Doubler on/off\nMakes the part sound like 2 or 4 real takes: every take plays each note a little "
                           "early or late, a little sharp or flat, louder or softer, brighter or darker, like a player "
-                          "recording the part again. The original is take 1. Needs a stereo track.");
+                          "recording the part again. The original is take 1. Needs a stereo track. Off, it adds no delay "
+                          "and uses no CPU.");
     doublerOnAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, "doubler", doublerOn);
     addAndMakeVisible (doublerOn);
 
@@ -189,27 +191,31 @@ MainView::MainView (TransposeProcessor& p)
     addAndMakeVisible (view);
     addAndMakeVisible (transposeMeter);
     addAndMakeVisible (doublerMeter);
+    addChildComponent (compressorPage);
     addChildComponent (reverbPage);
     addChildComponent (delayPage);
     addChildComponent (studioPage);
 
+    tabs.addTab ("Compressor", theme::panel, -1);
     tabs.addTab ("Transpose & Doubler", theme::panel, -1);
     tabs.addTab ("Delay", theme::panel, -1);
     tabs.addTab ("Reverb", theme::panel, -1);
     tabs.addTab ("Studio render", theme::panel, -1);
-    tabs.getTabButton (0)->setTooltip ("Transpose & Doubler\nThe first two sections: pitch shift, then the double or quad takes.");
-    tabs.getTabButton (1)->setTooltip ("Delay\nEchoes: four modes, 33 styles, taps and rhythm patterns, filters, effects and modulation.");
-    tabs.getTabButton (2)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
-    tabs.getTabButton (3)->setTooltip ("Studio render\nTranspose a recorded DI track with the best quality (not real time), "
+    tabs.getTabButton (tabCompressor)->setTooltip ("Compressor\nThe first section: evens out the level. 16 styles, upward "
+                                                   "compression, Auto gain, a side chain with its own EQ, and Learn.");
+    tabs.getTabButton (tabTranspose)->setTooltip ("Transpose & Doubler\nPitch shift, then the double or quad takes.");
+    tabs.getTabButton (tabDelay)->setTooltip ("Delay\nEchoes: four modes, 33 styles, taps and rhythm patterns, filters, effects and modulation.");
+    tabs.getTabButton (tabReverb)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
+    tabs.getTabButton (tabStudio)->setTooltip ("Studio render\nTranspose a recorded DI track with the best quality (not real time), "
                                        "then drag the result back into Ableton.");
-    tabs.setCurrentTabIndex (0);
+    tabs.setCurrentTabIndex (tabTranspose);
     tabs.addChangeListener (this);
     addAndMakeVisible (tabs);
     addAndMakeVisible (toolbar);
     addAndMakeVisible (meter);
 
     setSize (width, height);
-    showTab (0);
+    showTab (tabTranspose);
 }
 
 void MainView::setMeterVisible (bool on)
@@ -281,7 +287,7 @@ bool MainView::isInterestedInFileDrag (const juce::StringArray& files)
 // (and shows its tab).
 void MainView::filesDropped (const juce::StringArray& files, int, int)
 {
-    if (tabs.getCurrentTabIndex() == 3)
+    if (tabs.getCurrentTabIndex() == tabStudio)
     {
         studioPage.setSource (juce::File (files[0]));
         return;
@@ -289,7 +295,7 @@ void MainView::filesDropped (const juce::StringArray& files, int, int)
     if (! IrImport::isImpulseFile (files[0]))
         return;
     toolbar.importIr (juce::File (files[0]));
-    tabs.setCurrentTabIndex (2);
+    tabs.setCurrentTabIndex (tabReverb);
 }
 
 // Every child belongs to one tab, except the tab row, the toolbar, the meter and the tooltip window.
@@ -297,7 +303,11 @@ void MainView::showTab (int tab)
 {
     for (auto* c : getChildren())
         if (c != &tabs && c != &tooltips && c != &toolbar && c != &meter)
-            c->setVisible (c == &reverbPage ? tab == 2 : c == &delayPage ? tab == 1 : c == &studioPage ? tab == 3 : tab == 0);
+            c->setVisible (c == &compressorPage ? tab == tabCompressor
+                           : c == &reverbPage   ? tab == tabReverb
+                           : c == &delayPage    ? tab == tabDelay
+                           : c == &studioPage   ? tab == tabStudio
+                                                : tab == tabTranspose);
     repaint();
 }
 
@@ -314,7 +324,7 @@ void MainView::paint (juce::Graphics& g)
     // with the meter showing, the version moves up and the meter sits under it
     g.drawText ("v" JucePlugin_VersionString "   by Kursat", meter.isVisible() ? header.withHeight (30) : header, juce::Justification::centredRight);
 
-    if (tabs.getCurrentTabIndex() != 0)
+    if (tabs.getCurrentTabIndex() != tabTranspose)
         return;
     for (auto panel : { transposePanel, doublerPanel })
     {
@@ -337,6 +347,7 @@ void MainView::resized()
     r.removeFromTop (headerHeight);
     tabs.setBounds (r.removeFromTop (32));
     r.removeFromTop (8);
+    compressorPage.setBounds (r.withTrimmedBottom (12));
     reverbPage.setBounds (r.withTrimmedBottom (12));
     delayPage.setBounds (r.withTrimmedBottom (8));
     studioPage.setBounds (r.withTrimmedBottom (12));

@@ -50,7 +50,9 @@ $installer = "Guitar-Tools-Setup-$number.exe"
 Copy-Item "build\installer\$installer" "$out\"
 
 $notes = @'
-**Guitar Tools** by Kursat: **Transpose**, a guitar **Doubler**, a **Delay** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
+**Guitar Tools** by Kursat: a **Compressor**, **Transpose**, a guitar **Doubler**, a **Delay** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
+
+**Manual:** [docs/MANUAL.md](https://github.com/kuzunlu/guitar-transpose/blob/main/docs/MANUAL.md) explains every section and control. Hover over any control in the plugin for a short explanation.
 
 **Easiest:** run `INSTALLER`, then rescan plugins in Ableton (Options > Preferences > Plug-ins > Rescan). It shows up under **Kursat**.
 It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalone app into `C:\Program Files\Guitar Tools\`.
@@ -60,6 +62,19 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 **Doubler:** put the plugin on a **stereo** track, after your amp sim, and tick **Doubler**. Takes = 2 gives a double (original left, a new take right). Every take plays each note a little early or late, a little sharp or flat, louder or softer, like a player recording the part again. The original moves too, so no take is always first. **New takes** rolls a new set. Hover over any control for help.
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
+
+**New in 0.5.0:** a **Compressor**, first in the chain (Compressor tab): the features of FabFilter Pro-C 3 and more, our own sound.
+- 16 styles: the 14 kinds of Pro-C 3 under our own names, plus **Expander** (cuts hum and noise between notes) and **Pedal** (like a guitar compressor pedal).
+- Threshold, Ratio up to infinity, Knee, Range, Attack, Release, Auto release, Hold, Lookahead, and an **Upward** stage with every style that lifts quiet notes.
+- **Auto gain** Off / Static / Dynamic, with a Gain control on top. Mix up to 200 %, Dry level (parallel compression), Delta (hear what it takes away), Character (Tube, Diode, Bright, Tape), oversampling up to 32x.
+- A **side chain** with a 6-band EQ and its spectrum. It can listen to the guitar, another track (Ableton's Sidechain chooser), tempo pulses or MIDI notes; stereo link and Mid/Side modes; Audition.
+- A level history, the curve with a live dot, meters, and loudness (LUFS, true peak).
+- **Learn:** play for 10 seconds; it sets Threshold and Gain for you, once.
+- Five factory presets: Gentle Glue, Country Squash, Lead Sustain, Quiet Between Notes, Tempo Pump.
+
+**Changed in 0.5.0:** a section that is switched off now adds no delay. With every section off, or the plugin bypassed, the plugin has no delay at all (it was 2.25 ms).
+
+**Fixed in 0.5.0:** the Reverb's and Delay's live views and section meters did not move after you switched to their tab.
 
 **New in 0.4.0:** a new Transpose.
 - **Live** (while you play): our own engine, 2 ms of delay for down-shifts and 7 ms for up-shifts (was 40 ms), in tune, and held chords stay steady. It is now used in both Modes; the Mode switch only changes the Doubler.
@@ -78,7 +93,7 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 
 **In the header:** presets (search, favourites, tags, author and description, default preset, MIDI program changes; factory presets appear in Documents\Kursat\Guitar Tools\Presets the first time you open the list), Undo/Redo, A/B/Copy, **MIDI Learn** (send MIDI to this track: on a MIDI track set MIDI To = this track, Guitar Tools), Bypass and Size.
 
-**CPU:** every section that is switched off uses no CPU; the views can be switched off too.
+**CPU:** every section that is switched off uses no CPU and adds no delay; the views can be switched off too.
 
 **Transpose (beta):** shifts the guitar up or down in semitones: 2 ms of delay down, 7 ms up, with Tone match. For recorded tracks, the **Studio render** tab gives the best quality (not real time).
 

@@ -140,7 +140,9 @@ void shoot (TransposeProcessor& proc, juce::Component& editor, const juce::File&
     pump (100);
     file.deleteFile();
     juce::FileOutputStream out (file);
-    juce::PNGImageFormat().writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds()), out);
+    // at the normal size (1080 x 740), whatever window size the user's settings give the editor
+    const float scale = (float) MainView::width / (float) juce::jmax (1, editor.getWidth());
+    juce::PNGImageFormat().writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds(), true, scale), out);
     std::printf ("saved %s\n", file.getFullPathName().toRawUTF8());
 }
 } // namespace
@@ -187,7 +189,7 @@ int main (int argc, char* argv[])
     set (proc, "rvEq6On", 1.0f);
     set (proc, "rvEq6Freq", 9000.0f);
     if (auto* tabs = findTabs (editor.get()))
-        tabs->setCurrentTabIndex (2);
+        tabs->setCurrentTabIndex (MainView::tabReverb);
     shoot (proc, *editor, outDir.getChildFile ("reverb.png"));
 
     // Spring style, Post EQ band 3 bypassed
@@ -219,7 +221,7 @@ int main (int argc, char* argv[])
     proc.delaySection().setSlotRouting (1, 1, "dlFeedback");
     set (proc, "dlSlot2Amount", 20.0f);
     if (auto* tabs = findTabs (editor.get()))
-        tabs->setCurrentTabIndex (1);
+        tabs->setCurrentTabIndex (MainView::tabDelay);
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("delay.png"));
 
@@ -256,16 +258,54 @@ int main (int argc, char* argv[])
     proc.delaySection().setSlotRouting (3, 1, "rvSpace");
     proc.delaySection().setSlotRouting (4, 1 + tp::mod::firstEg, "rvMix");
     if (auto* tabs = findTabs (editor.get()))
-        tabs->setCurrentTabIndex (2);
+        tabs->setCurrentTabIndex (MainView::tabReverb);
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("reverb-mod.png"));
 
     // the Studio render tab, before a file is dropped
     set (proc, "transpose", -2.0f);
     if (auto* tabs = findTabs (editor.get()))
-        tabs->setCurrentTabIndex (3);
+        tabs->setCurrentTabIndex (MainView::tabStudio);
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("studio-render.png"));
+
+    // the Compressor tab. The editor goes on the desktop (off screen), so its live views run.
+    editor->setTopLeftPosition (-4000, -4000);
+    editor->addToDesktop (juce::ComponentPeer::windowIsTemporary);
+    editor->setVisible (true);
+    set (proc, "transpose", 0.0f);
+    set (proc, "delayOn", 0.0f);
+    set (proc, "reverbOn", 0.0f);
+    set (proc, "doubler", 0.0f);
+    set (proc, "compOn", 1.0f);
+    set (proc, "cpStyle", 9.0f);   // Opto
+    set (proc, "cpThreshold", -26.0f);
+    set (proc, "cpRatio", 4.0f);
+    set (proc, "cpKnee", 12.0f);
+    set (proc, "cpAttack", 5.0f);
+    set (proc, "cpRelease", 150.0f);
+    set (proc, "cpUpThreshold", -50.0f);
+    set (proc, "cpUpRatio", 1.5f);
+    set (proc, "cpAutoGain", 2.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (MainView::tabCompressor);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("compressor.png"));
+
+    // its Side chain tab: a low cut and a bell on the mid
+    set (proc, "cpSc1On", 1.0f);
+    set (proc, "cpSc1Freq", 120.0f);
+    set (proc, "cpSc1Slope", 3.0f);
+    set (proc, "cpSc3On", 1.0f);
+    set (proc, "cpSc3Freq", 2500.0f);
+    set (proc, "cpSc3Gain", 6.0f);
+    set (proc, "cpSc3Q", 1.5f);
+    set (proc, "cpSc3Place", 3.0f);
+    if (auto* b = findButton (editor.get(), "Side chain"))
+        b->triggerClick();
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("compressor-sidechain.png"));
+    editor->removeFromDesktop();
 
     editor.reset();
     irCheck (proc, outDir);

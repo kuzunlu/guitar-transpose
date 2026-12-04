@@ -1,10 +1,12 @@
 # tp_core: the DSP. Plain C++20, no JUCE, so it can be tested and reused on its own.
 add_library(tp_core STATIC
+    src/CompressorEngine.cpp
     src/DelayEngine.cpp
     src/DelayLine.cpp
     src/DoublerEngine.cpp
     src/DoublerStudio.cpp
     src/LiveEngine.cpp
+    src/LoudnessMeter.cpp
     src/OfflineEngine.cpp
     src/Modulation.cpp
     src/PassThroughEngine.cpp

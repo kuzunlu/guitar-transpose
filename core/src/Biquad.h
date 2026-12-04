@@ -31,7 +31,7 @@ struct Biquad
         return 20.0 * std::log10(std::max(std::abs(h), 1e-12));
     }
 
-    enum Type { peak, lowShelf, highShelf, notch, lowPass, highPass };
+    enum Type { peak, lowShelf, highShelf, notch, lowPass, highPass, bandPass, allPass };
 
     // gainDb is used by peak and the shelves. Shelves use q as the cookbook's Q (0.7071 = no bump).
     void design(int type, double freq, double gainDb, double q, double fs)
@@ -78,6 +78,14 @@ struct Biquad
                 break;
             case highPass:
                 c0 = (1 + cw) / 2; c1 = -(1 + cw); c2 = (1 + cw) / 2;
+                d0 = 1 + alpha; d1 = -2 * cw; d2 = 1 - alpha;
+                break;
+            case bandPass:   // 0 dB at the centre
+                c0 = alpha; c1 = 0; c2 = -alpha;
+                d0 = 1 + alpha; d1 = -2 * cw; d2 = 1 - alpha;
+                break;
+            case allPass:
+                c0 = 1 - alpha; c1 = -2 * cw; c2 = 1 + alpha;
                 d0 = 1 + alpha; d1 = -2 * cw; d2 = 1 - alpha;
                 break;
             default:   // peak

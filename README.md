@@ -1,13 +1,16 @@
 # Guitar Tools
 
-A VST3 plugin for guitar by Kursat, made for Ableton Live on Windows. Four sections, in this order:
+A VST3 plugin for guitar by Kursat, made for Ableton Live on Windows. Five sections, in this order:
 
+- **Compressor**: the features of FabFilter Pro-C 3 and more, our own sound: 16 styles (the 14 kinds of Pro-C 3 under our own names, plus Expander for hum and noise between notes, and Pedal, like a guitar compressor pedal), Threshold, Ratio up to infinity, Knee, Range, Attack, Release, Auto release, Hold, Lookahead, an **Upward** stage with every style (lifts quiet notes), **Auto gain** Off / Static / Dynamic with a Gain control on top, Character (Tube, Diode, Bright, Tape), Mix up to 200 %, Dry level (parallel compression), Delta, oversampling up to 32x, a side chain (6-band EQ, an external input, tempo pulses or MIDI notes, stereo link, Mid/Side modes, Audition), a level history, the curve with a live dot, meters with loudness (LUFS, true peak), and **Learn** (play for 10 s; it sets Threshold and Gain).
 - **Transpose (beta)**: shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string guitar. Live: 2 ms of delay for down-shifts, 7 ms up. **Tone match** puts back the pickup's tone peak that a shift moves (press Learn and play for 20 s). For recorded tracks, the **Studio render** tab transposes a DI file with the best quality (not real time) and you drag the result back into Ableton.
 - **Doubler**: turns one take into a real-sounding double (or quad) track. It is not a widener or a delayed copy. Every take plays each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player recording the part again. The original is take 1 and moves too, so no take is always first.
 - **Delay**: the features of FabFilter Timeless 3 and Soundtoys EchoBoy, our own sound: Single, Dual, Ping-Pong and Rhythm modes, tempo sync, tape or fade time changes, feedback up to 200 %, cross feedback, groove, feel, accent, 16 taps with patterns, 33 echo styles with a style editor (saturation, wobble, flutter, diffusion, tone EQ, noise), six filters in the loop, 2x/4x/8x oversampled saturation, lo-fi, dynamics, pitch, reverse, freeze, ducking, trails, section presets, and modulation (4 XLFOs, 2 envelopes, 2 followers, 2 MIDI sources, 6 XY pads, 24 slots). A switch puts it before or after the Reverb.
 - **Reverb**: every feature of FabFilter Pro-R 2 (except surround) and more, our own sound: six styles (Modern, Vintage, Plate, and extra Chamber, Spring and Shimmer), Space, Decay Rate, Predelay, Character, Thickness, Distance, Brightness, Width, a 6-band Decay Rate EQ, a 6-band Post EQ, Ducking, Auto Gate, Freeze, and IR import (drop an impulse response on the window).
 
-Presets, Undo/Redo, A/B, MIDI Learn, Bypass and the window Size (drag the corner, or fit to the screen) are in the header and cover all sections. A section that is switched off uses no CPU.
+The **[manual](docs/MANUAL.md)** explains every section and control, with tips on what to use when.
+
+Presets, Undo/Redo, A/B, MIDI Learn, Bypass and the window Size (drag the corner, or fit to the screen) are in the header and cover all sections. A section that is switched off uses no CPU and adds no delay; when the plugin is bypassed it adds none at all.
 
 ## Install
 
@@ -27,6 +30,7 @@ The window shows a **Stage** (one speaker per take, how late it plays and its pi
 
 - The sound engines are first built and tested in Python + NumPy, in `reference/`. These files are the spec for the C++ code in `core/`.
 - The doubler is in C++ (`core/src/DoublerEngine.cpp`, Studio parts in `core/src/DoublerStudio.cpp`).
+- The compressor is in C++ (`core/src/CompressorEngine.cpp`, loudness in `core/src/LoudnessMeter.cpp`). Every behaviour is a formula, and its tests check them one by one (PLAN 19).
 - The reverb is in C++ only (`core/src/ReverbEngine.cpp`): a feedback network is too slow to tune in Python. Its tests measure the decay per octave.
 - Transpose is in C++: the Live engine (`core/src/LiveEngine.cpp`, predicted partials + varispeed), the Studio
   render engine (`core/src/OfflineEngine.cpp`) and Tone match (`core/src/ToneMatch.cpp`). `tools/render` and

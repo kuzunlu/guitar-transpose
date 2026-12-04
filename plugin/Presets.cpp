@@ -4,7 +4,7 @@ namespace
 {
 const juce::String extension = ".gtpreset";
 const juce::Identifier presetTag { "GuitarToolsPreset" }, nameProperty { "presetName" };
-const char* keptIds[] = { "rvLockMix", "rvView", "dbView", "dlLockMix", "dlView" };   // settings of the window, not of the sound
+const char* keptIds[] = { "rvLockMix", "rvView", "dbView", "dlLockMix", "dlView", "cpLockMix", "cpView" };   // settings of the window, not of the sound
 
 juce::PropertiesFile::Options settingsOptions()
 {
@@ -40,6 +40,12 @@ const std::vector<Factory>& factoryPresets()
         { "Shimmer Pad", "reverb shimmer ambient pad", { { "reverbOn", 1 }, { "rvStyle", 5 }, { "rvSpace", 85 }, { "rvMix", 45 }, { "rvShimmer", 60 }, { "rvCharacter", 40 }, { "rvPredelay", 40 } } },
         { "Ambient Freeze","reverb ambient freeze pad", { { "reverbOn", 1 }, { "rvSpace", 96 }, { "rvDecay", 200 }, { "rvMix", 55 }, { "rvCharacter", 75 }, { "rvDistance", 70 } } },
         { "Drop D (-2 st)", "transpose tuning", { { "transpose", -2 } } },
+        // the Compressor (PLAN 19); none of them changes the latency (no Max lookahead, no oversampling)
+        { "Gentle Glue", "compressor glue gentle", { { "compOn", 1 }, { "cpStyle", 2 }, { "cpThreshold", -24 }, { "cpRatio", 2 }, { "cpKnee", 12 }, { "cpAttack", 30 }, { "cpRelease", 300 }, { "cpAutoGain", 2 } } },
+        { "Country Squash", "compressor squash pedal country funk", { { "compOn", 1 }, { "cpStyle", 15 }, { "cpThreshold", -32 }, { "cpRatio", 6 }, { "cpAttack", 4 }, { "cpRelease", 150 }, { "cpAutoGain", 2 } } },
+        { "Lead Sustain", "compressor sustain lead upward", { { "compOn", 1 }, { "cpStyle", 9 }, { "cpThreshold", -30 }, { "cpRatio", 4 }, { "cpUpThreshold", -50 }, { "cpUpRatio", 2 }, { "cpAttack", 10 }, { "cpRelease", 250 }, { "cpAutoGain", 2 } } },
+        { "Quiet Between Notes", "compressor expander noise hum gate", { { "compOn", 1 }, { "cpStyle", 14 }, { "cpThreshold", -55 }, { "cpRatio", 3 }, { "cpAttack", 1 }, { "cpRelease", 120 }, { "cpHold", 40 } } },
+        { "Tempo Pump", "compressor pump tempo sidechain", { { "compOn", 1 }, { "cpStyle", 13 }, { "cpSource", 2 }, { "cpThreshold", -30 }, { "cpRatio", 8 }, { "cpRange", 12 }, { "cpAttack", 1 }, { "cpRelease", 180 }, { "cpTempoLength", 20 } } },
     };
     return presets;
 }
@@ -155,6 +161,8 @@ bool Presets::load (const juce::File& file)
         keep ("rvMix");
     if (state.getRawParameterValue ("dlLockMix")->load() > 0.5f)
         keep ("dlMix");
+    if (state.getRawParameterValue ("cpLockMix")->load() > 0.5f)
+        keep ("cpMix");
 
     if (! tree.getChildWithProperty ("id", "toneMatch").isValid())   // saved before Tone match: keep its sound
     {
@@ -249,7 +257,7 @@ void Presets::setLockMixDefault (bool on)
 
 bool Presets::inSection (const juce::String& section, const juce::String& id)
 {
-    const juce::String prefix = section == "Delay" ? "dl" : "rv";
+    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : "rv";
     // the view switches and Lock Mix belong to the window, not to the sound
     return id.startsWith (prefix) && ! id.endsWith ("LockMix") && ! id.endsWith ("View") && ! id.endsWith ("Analyzer");
 }
@@ -289,14 +297,15 @@ bool Presets::loadSection (const juce::File& file)
     if (xml == nullptr || ! xml->hasTagName ("GuitarToolsSection"))
         return false;
     const auto section = xml->getStringAttribute ("section");
-    const bool lockMix = state.getRawParameterValue (section == "Delay" ? "dlLockMix" : "rvLockMix")->load() > 0.5f;
+    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : "rv";
+    const bool lockMix = state.getRawParameterValue (prefix + "LockMix")->load() > 0.5f;
     for (auto* p : state.processor.getParameters())
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
         if (ranged == nullptr || ! inSection (section, ranged->getParameterID()))
             continue;
         const auto id = ranged->getParameterID();
-        if (lockMix && (id == "dlMix" || id == "rvMix"))
+        if (lockMix && id == prefix + "Mix")
             continue;
         float value = ranged->convertFrom0to1 (ranged->getDefaultValue());
         for (auto* e : xml->getChildWithTagNameIterator ("Param"))

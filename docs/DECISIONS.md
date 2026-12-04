@@ -87,3 +87,17 @@ One line per decision, newest last. Numbers are in `docs/RESULTS.md`.
 - 2026-12-03 — The varispeed moved to `core/src/Varispeed.h`, shared by the Live and the Studio engine.
 - 2026-12-03 — Transpose always uses the Live engine; the Mode switch only changes the Doubler (user). Signalsmith, the old real-time Studio engine, was 19 cents sharp on a low E at -2 st. The best-quality transpose is the Studio render tab.
 - 2026-12-03 — The Studio render's output folder is chosen on its tab ("Save to", user) and kept in the shared settings file.
+- 2026-12-03 — A Compressor section first in the chain, with every Pro-C 3 feature and more (user; PLAN 19). The user is not a compressor expert, so the design choices are mine; every behaviour is a formula with a test.
+- 2026-12-03 — Compressor times: Attack and Release are the 63.2 % time of a change in dB (one-pole), on every style; two-pole and linear-gain styles are scaled so the knob still means that time.
+- 2026-12-03 — Compressor feedback styles solve the loop for the current sample (zero-delay feedback), so a steady note sits exactly on the curve that was set; the loop gets faster at high ratios, like hardware.
+- 2026-12-03 — Compressor lookahead: the detector uses the loudest level of the coming D ms (a plain delay let the gain release before the peak arrived).
+- 2026-12-03 — Upward stage on every style (user); it works on the style's output (F_up(F_style(x))), because adding two lifts could make the curve fall.
+- 2026-12-03 — Auto gain Off / Static / Dynamic (user), the Gain knob added on top; Dynamic measures K-weighted loudness before the Gain.
+- 2026-12-04 — The plugin has a stereo side-chain input (on by default, so Ableton shows its Sidechain chooser); only the Compressor's External source uses it.
+- 2026-12-04 — Compressor Max lookahead and Oversampling set the latency (while it is on), so they are not automatable; their defaults (Off) add no latency, and no factory preset changes them.
+- 2026-12-04 — Tone match Learn listens before the Compressor (the guitar's own pickup sound).
+- 2026-12-04 — A section adds latency only while it is on and doing something; off, at 0 st or bypassed it adds none (user: "I oppose adding latency while a section is off or the plugin itself is off"). This replaces the 2026-12-01 rule that the latency never changes. Switching crossfades the section's output and the undelayed input.
+- 2026-12-04 — The Compressor tab is first in the row (the order of the sound), but the window still opens on Transpose & Doubler.
+- 2026-12-04 — Compressor Learn: Threshold so the loudest notes (95th percentile of 10 ms peaks) lose the chosen 3, 6 or 10 dB on the steady curve; Gain = minus the average change. It sets them once; with Auto gain on it leaves Gain alone.
+- 2026-12-04 — A page passes its visibility on to its views (JUCE tells only the page): the Reverb and Delay views never started when their tab was shown.
+- 2026-12-04 — The Compressor's Tempo source follows the song position while the song plays, and runs on at the tempo while it is stopped.
