@@ -71,13 +71,13 @@ private:
     TransposeProcessor& proc;
     CompressorDisplay display;
     CompressorEqView eqView;
-    juce::ToggleButton compOn { "Compressor" }, lockMix { "Lock Mix" }, viewOn { "View" };
+    juce::ToggleButton compOn { "Compressor" }, viewOn { "View" };
     juce::ComboBox style, maxLookahead, oversampling;
     juce::Label maxLookaheadLabel, oversamplingLabel;
     CompressorLearnButton learn { proc };
     juce::TextButton sectionPresets { "Presets" };
     gt::SectionMeter meter;
-    std::unique_ptr<ButtonAttachment> onAttachment, lockMixAttachment;
+    std::unique_ptr<ButtonAttachment> onAttachment;
     std::unique_ptr<ComboAttachment> styleAttachment, maxLookaheadAttachment, oversamplingAttachment;
     std::unique_ptr<juce::ParameterAttachment> viewAttachment;
 

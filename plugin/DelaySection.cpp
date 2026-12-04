@@ -163,7 +163,6 @@ void DelaySection::addParameters (juce::AudioProcessorValueTreeState::ParameterL
                 toggle ("dlFiltersPost", "Delay Filters After", false),
                 toggle ("dlAutoMute", "Delay Auto Mute Self-Oscillation", true),
                 number ("dlMix", "Delay Mix", 0.0f, 100.0f, 30.0f, "%"),
-                toggle ("dlLockMix", "Delay Lock Mix", false, false),
                 number ("dlWet", "Delay Wet Level", -36.0f, 12.0f, 0.0f, "dB"),
                 number ("dlWidth", "Delay Width", 0.0f, 200.0f, 100.0f, "%", 100.0f),
                 number ("dlBalance", "Delay Balance", -100.0f, 100.0f, 0.0f, "%"),

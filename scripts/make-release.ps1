@@ -63,6 +63,11 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**Changed in 0.5.1:**
+- A preset is now a full snapshot: it saves and loads every control, the Mix and the View switches too. Lock Mix is gone.
+- **Freeze** (Delay and Reverb) is a plain on/off switch: click to switch it on, click again to let it go. Holding the mouse no longer matters.
+- The manual has pictures: every tab, and drawings of the signal chain, the compression curve and attack/hold/release.
+
 **New in 0.5.0:** a **Compressor**, first in the chain (Compressor tab): a full studio compressor.
 - 16 styles: clean and exact, punchy, smooth, upward, multiband, tube, optical and vintage kinds, plus **Expander** (cuts hum and noise between notes) and **Pedal** (like a guitar compressor pedal).
 - Threshold, Ratio up to infinity, Knee, Range, Attack, Release, Auto release, Hold, Lookahead, and an **Upward** stage with every style that lifts quiet notes.

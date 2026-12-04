@@ -114,7 +114,6 @@ void CompressorSection::addParameters (juce::AudioProcessorValueTreeState::Param
                 number ("cpOutputPan", "Compressor Output Pan", -100.0f, 100.0f, 0.0f, "%"),
                 // sets the latency: not for automation
                 choice ("cpOversampling", "Compressor Oversampling", { "Off", "2x", "4x", "8x", "16x", "32x" }, 0, false),
-                toggle ("cpLockMix", "Compressor Lock Mix", false, false),
                 toggle ("cpView", "Compressor View", true, false));
 
     for (int b = 0; b < tp::CompressorParams::bands; ++b)

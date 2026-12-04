@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <rect x="0" y="0" width="720" height="360" rx="10" fill="#ffffff"/>
+
+  <!-- Left: turning loud notes down. Plot area x 60..300 = level in -60..0 dB, y 50..290 = level out 0..-60 dB (4 px per dB). -->
+  <text x="180" y="30" text-anchor="middle" fill="#1f2328" font-size="15" font-weight="bold">Compression: loud notes turned down</text>
+  <g stroke="#d8dee4" stroke-width="1">
+    <line x1="60" y1="50" x2="60" y2="290"/><line x1="108" y1="50" x2="108" y2="290"/><line x1="156" y1="50" x2="156" y2="290"/>
+    <line x1="204" y1="50" x2="204" y2="290"/><line x1="252" y1="50" x2="252" y2="290"/><line x1="300" y1="50" x2="300" y2="290"/>
+    <line x1="60" y1="50" x2="300" y2="50"/><line x1="60" y1="98" x2="300" y2="98"/><line x1="60" y1="146" x2="300" y2="146"/>
+    <line x1="60" y1="194" x2="300" y2="194"/><line x1="60" y1="242" x2="300" y2="242"/><line x1="60" y1="290" x2="300" y2="290"/>
+  </g>
+  <g fill="#57606a" font-size="11" text-anchor="middle">
+    <text x="60" y="306">-60</text><text x="108" y="306">-48</text><text x="156" y="306">-36</text>
+    <text x="204" y="306">-24</text><text x="252" y="306">-12</text><text x="300" y="306">0</text>
+  </g>
+  <g fill="#57606a" font-size="11" text-anchor="end">
+    <text x="54" y="54">0</text><text x="54" y="102">-12</text><text x="54" y="150">-24</text>
+    <text x="54" y="198">-36</text><text x="54" y="246">-48</text><text x="54" y="294">-60</text>
+  </g>
+  <text x="180" y="326" text-anchor="middle" fill="#57606a">level going in (dB)</text>
+  <text x="18" y="170" text-anchor="middle" fill="#57606a" transform="rotate(-90 18 170)">level coming out (dB)</text>
+
+  <!-- no change -->
+  <line x1="60" y1="290" x2="300" y2="50" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="90" y="244" fill="#57606a" font-size="12" transform="rotate(-45 90 244)">no change</text>
+  <!-- threshold -24 dB -->
+  <line x1="204" y1="50" x2="204" y2="290" stroke="#cf222e" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="200" y="278" text-anchor="end" fill="#cf222e" font-size="12">Threshold -24</text>
+  <!-- the reduction -->
+  <path d="M180,170 Q204,146 228,140 L300,122 L300,50 L252,98 Z" fill="#cf222e" fill-opacity="0.12"/>
+  <!-- the curve: 4:1 with a 12 dB knee (Knee 0 would be the sharp corner at -24) -->
+  <path d="M204,146 L300,122" fill="none" stroke="#d4a017" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <path d="M60,290 L180,170 Q204,146 228,140 L300,122" fill="none" stroke="#d4a017" stroke-width="3"/>
+  <!-- arrow: turned down -->
+  <line x1="290" y1="62" x2="290" y2="118" stroke="#cf222e" stroke-width="1.5"/>
+  <path d="M285,110 L290,120 L295,110" fill="none" stroke="#cf222e" stroke-width="1.5"/>
+  <text x="300" y="84" fill="#cf222e" font-size="12">turned</text>
+  <text x="300" y="98" fill="#cf222e" font-size="12">down</text>
+  <!-- labels -->
+  <text x="236" y="160" fill="#1f2328" font-size="12">Ratio 4:1: 24 dB over</text>
+  <text x="236" y="174" fill="#1f2328" font-size="12">comes out 6 dB over</text>
+  <text x="146" y="138" text-anchor="end" fill="#1f2328" font-size="12">Knee: a soft</text>
+  <text x="146" y="152" text-anchor="end" fill="#1f2328" font-size="12">start around</text>
+  <text x="146" y="166" text-anchor="end" fill="#1f2328" font-size="12">the threshold</text>
+  <line x1="150" y1="156" x2="184" y2="164" stroke="#1f2328" stroke-width="1"/>
+
+  <!-- Right: the Upward stage. Plot area x 420..660, same scale. -->
+  <text x="540" y="30" text-anchor="middle" fill="#1f2328" font-size="15" font-weight="bold">Upward stage: quiet sounds lifted</text>
+  <g stroke="#d8dee4" stroke-width="1">
+    <line x1="420" y1="50" x2="420" y2="290"/><line x1="468" y1="50" x2="468" y2="290"/><line x1="516" y1="50" x2="516" y2="290"/>
+    <line x1="564" y1="50" x2="564" y2="290"/><line x1="612" y1="50" x2="612" y2="290"/><line x1="660" y1="50" x2="660" y2="290"/>
+    <line x1="420" y1="50" x2="660" y2="50"/><line x1="420" y1="98" x2="660" y2="98"/><line x1="420" y1="146" x2="660" y2="146"/>
+    <line x1="420" y1="194" x2="660" y2="194"/><line x1="420" y1="242" x2="660" y2="242"/><line x1="420" y1="290" x2="660" y2="290"/>
+  </g>
+  <g fill="#57606a" font-size="11" text-anchor="middle">
+    <text x="420" y="306">-60</text><text x="468" y="306">-48</text><text x="516" y="306">-36</text>
+    <text x="564" y="306">-24</text><text x="612" y="306">-12</text><text x="660" y="306">0</text>
+  </g>
+  <g fill="#57606a" font-size="11" text-anchor="end">
+    <text x="414" y="54">0</text><text x="414" y="102">-12</text><text x="414" y="150">-24</text>
+    <text x="414" y="198">-36</text><text x="414" y="246">-48</text><text x="414" y="294">-60</text>
+  </g>
+  <text x="540" y="326" text-anchor="middle" fill="#57606a">level going in (dB)</text>
+
+  <line x1="420" y1="290" x2="660" y2="50" stroke="#8c959f" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="610" y="88" fill="#57606a" font-size="12" transform="rotate(-45 610 88)">no change</text>
+  <!-- up threshold -40 dB, up ratio 2:1 -->
+  <line x1="500" y1="50" x2="500" y2="290" stroke="#1a7f37" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="504" y="278" fill="#1a7f37" font-size="12">Up thresh. -40</text>
+  <path d="M420,250 L500,210 L420,290 Z" fill="#1a7f37" fill-opacity="0.15"/>
+  <path d="M420,250 L500,210 L660,50" fill="none" stroke="#d4a017" stroke-width="3"/>
+  <line x1="428" y1="280" x2="428" y2="252" stroke="#1a7f37" stroke-width="1.5"/>
+  <path d="M423,260 L428,250 L433,260" fill="none" stroke="#1a7f37" stroke-width="1.5"/>
+  <text x="436" y="234" fill="#1a7f37" font-size="12">lifted</text>
+  <text x="520" y="190" fill="#1f2328" font-size="12">Up ratio 2:1: 20 dB under</text>
+  <text x="520" y="204" fill="#1f2328" font-size="12">comes out 10 dB under</text>
+  <text x="540" y="348" text-anchor="middle" fill="#57606a" font-size="12">Above the up threshold nothing changes.</text>
+  <text x="180" y="348" text-anchor="middle" fill="#57606a" font-size="12">Below the threshold nothing changes.</text>
+</svg>

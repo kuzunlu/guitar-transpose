@@ -7,7 +7,7 @@
 #include "PluginProcessor.h"
 #include "SectionTools.h"
 
-// The Delay tab (PLAN 18): a header row (on/off, mode, style, freeze, reverse, lock mix, tap tempo, the order of
+// The Delay tab (PLAN 18): a header row (on/off, mode, style, freeze, reverse, tap tempo, the order of
 // Delay and Reverb, the analyzer, view on/off), the echo view and the filter view, the controls on six small tabs,
 // and the modulation panel at the bottom.
 // Modulation: drag a source's dot from the panel onto any control (a new slot). A modulated control shows a dot in
@@ -22,8 +22,7 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
     void visibilityChanged() override;   // JUCE tells only this page, not its views, when the tab is shown
-    void mouseDown (const juce::MouseEvent& e) override;   // from Freeze and the controls' names
-    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDown (const juce::MouseEvent& e) override;   // from the controls' names
 
     bool isInterestedInDragSource (const SourceDetails& details) override;
     void itemDragEnter (const SourceDetails& details) override;
@@ -83,7 +82,7 @@ private:
     DelayModPanel modPanel;
     Overlay overlay { *this };
 
-    juce::ToggleButton delayOn { "Delay" }, freeze { "Freeze" }, reverse { "Reverse" }, lockMix { "Lock Mix" }, viewOn { "View" };
+    juce::ToggleButton delayOn { "Delay" }, freeze { "Freeze" }, reverse { "Reverse" }, viewOn { "View" };
     juce::ComboBox mode, style, order, analyzer;
     juce::TextButton tapButton { "Tap" }, tapsMode { "Taps" }, patterns { "Pattern" }, sectionPresets { "Delay presets" };
     gt::SectionMeter meter;
@@ -97,8 +96,7 @@ private:
     static constexpr int rowsPerColumn = 5, columns = 5;
 
     juce::Rectangle<int> header, controlsArea;
-    juce::uint32 freezePressed = 0;
-    bool freezeWasOn = false, dragActive = false;
+    bool dragActive = false;
     Cell* dragHover = nullptr;
     std::vector<double> taps;   // tap tempo: the times of the last clicks
     int enabledSignature = -1;

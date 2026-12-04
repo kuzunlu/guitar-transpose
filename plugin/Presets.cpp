@@ -4,7 +4,6 @@ namespace
 {
 const juce::String extension = ".gtpreset";
 const juce::Identifier presetTag { "GuitarToolsPreset" }, nameProperty { "presetName" };
-const char* keptIds[] = { "rvLockMix", "rvView", "dbView", "dlLockMix", "dlView", "cpLockMix", "cpView" };   // settings of the window, not of the sound
 
 juce::PropertiesFile::Options settingsOptions()
 {
@@ -48,13 +47,6 @@ const std::vector<Factory>& factoryPresets()
         { "Tempo Pump", "compressor pump tempo sidechain", { { "compOn", 1 }, { "cpStyle", 13 }, { "cpSource", 2 }, { "cpThreshold", -30 }, { "cpRatio", 8 }, { "cpRange", 12 }, { "cpAttack", 1 }, { "cpRelease", 180 }, { "cpTempoLength", 20 } } },
     };
     return presets;
-}
-
-void setValue (juce::ValueTree& tree, const juce::String& id, const juce::var& value)
-{
-    auto child = tree.getChildWithProperty ("id", id);
-    if (child.isValid())
-        child.setProperty ("value", value, nullptr);
 }
 } // namespace
 
@@ -150,20 +142,6 @@ bool Presets::load (const juce::File& file)
     if (! tree.hasType (state.state.getType()))
         return false;
 
-    auto keep = [&] (const char* id)
-    {
-        if (auto* p = state.getParameter (id))
-            setValue (tree, id, p->convertFrom0to1 (p->getValue()));
-    };
-    for (const char* id : keptIds)
-        keep (id);
-    if (state.getRawParameterValue ("rvLockMix")->load() > 0.5f)
-        keep ("rvMix");
-    if (state.getRawParameterValue ("dlLockMix")->load() > 0.5f)
-        keep ("dlMix");
-    if (state.getRawParameterValue ("cpLockMix")->load() > 0.5f)
-        keep ("cpMix");
-
     if (! tree.getChildWithProperty ("id", "toneMatch").isValid())   // saved before Tone match: keep its sound
     {
         juce::ValueTree off ("PARAM");
@@ -244,22 +222,12 @@ void Presets::loadStartup()
     const auto file = folder().getChildFile ("Default" + extension);
     if (file.existsAsFile())
         load (file);
-    if (auto* lock = state.getParameter ("rvLockMix"))
-        lock->setValueNotifyingHost (settings.getBoolValue ("lockMixDefault", false) ? 1.0f : 0.0f);
-    if (auto* lock = state.getParameter ("dlLockMix"))
-        lock->setValueNotifyingHost (settings.getBoolValue ("delayLockMixDefault", false) ? 1.0f : 0.0f);
-}
-
-void Presets::setLockMixDefault (bool on)
-{
-    setSetting ("lockMixDefault", on);
 }
 
 bool Presets::inSection (const juce::String& section, const juce::String& id)
 {
     const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : "rv";
-    // the view switches and Lock Mix belong to the window, not to the sound
-    return id.startsWith (prefix) && ! id.endsWith ("LockMix") && ! id.endsWith ("View") && ! id.endsWith ("Analyzer");
+    return id.startsWith (prefix);
 }
 
 juce::Array<juce::File> Presets::sectionPresets (const juce::String& section) const
@@ -290,23 +258,19 @@ bool Presets::saveSection (const juce::String& section, const juce::String& name
 }
 
 // Every setting of the section from the file (settings it does not have go back to their defaults); the rest of the
-// plugin stays. Lock Mix keeps the section's Mix.
+// plugin stays.
 bool Presets::loadSection (const juce::File& file)
 {
     const auto xml = juce::XmlDocument::parse (file);
     if (xml == nullptr || ! xml->hasTagName ("GuitarToolsSection"))
         return false;
     const auto section = xml->getStringAttribute ("section");
-    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : "rv";
-    const bool lockMix = state.getRawParameterValue (prefix + "LockMix")->load() > 0.5f;
     for (auto* p : state.processor.getParameters())
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
         if (ranged == nullptr || ! inSection (section, ranged->getParameterID()))
             continue;
         const auto id = ranged->getParameterID();
-        if (lockMix && id == prefix + "Mix")
-            continue;
         float value = ranged->convertFrom0to1 (ranged->getDefaultValue());
         for (auto* e : xml->getChildWithTagNameIterator ("Param"))
             if (e->getStringAttribute ("id") == id)
@@ -324,11 +288,6 @@ bool Presets::loadSection (const juce::File& file)
     if (onLoaded)
         onLoaded();
     return true;
-}
-
-void Presets::setDelayLockMixDefault (bool on)
-{
-    setSetting ("delayLockMixDefault", on);
 }
 
 void Presets::restoreFactory()

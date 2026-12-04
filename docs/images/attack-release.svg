@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="350" viewBox="0 0 720 350" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <rect x="0" y="0" width="720" height="350" rx="10" fill="#ffffff"/>
+  <text x="380" y="24" text-anchor="middle" fill="#1f2328" font-size="15" font-weight="bold">Attack, Hold and Release: one loud note</text>
+
+  <!-- Top: the level going in. y 40..140 = 0..-36 dB. -->
+  <text x="16" y="94" fill="#57606a" transform="rotate(-90 16 94)" text-anchor="middle">level in</text>
+  <line x1="40" y1="140" x2="700" y2="140" stroke="#d8dee4"/>
+  <path d="M40,123 L130,123 L130,57 C220,64 330,72 430,79 L444,129 L700,129 L700,140 L40,140 Z" fill="#8c959f" fill-opacity="0.35"/>
+  <path d="M40,123 L130,123 L130,57 C220,64 330,72 430,79 L444,129 L700,129" fill="none" stroke="#57606a" stroke-width="2"/>
+  <line x1="40" y1="90" x2="700" y2="90" stroke="#cf222e" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="696" y="84" text-anchor="end" fill="#cf222e" font-size="12">Threshold</text>
+  <text x="136" y="50" fill="#1f2328" font-size="12">a loud note starts</text>
+  <text x="448" y="118" fill="#1f2328" font-size="12">it gets quiet</text>
+
+  <!-- Bottom: how much it is turned down. y 180 = 0 dB, 280 = 12 dB down. -->
+  <text x="16" y="230" fill="#57606a" transform="rotate(-90 16 230)" text-anchor="middle">turned down</text>
+  <line x1="40" y1="180" x2="700" y2="180" stroke="#8c959f"/>
+  <text x="44" y="174" fill="#57606a" font-size="11">0 dB</text>
+  <path d="M40,180 L130,180 C138,236 148,253 166,255 C260,240 350,224 430,212 L490,212 C530,196 580,184 660,180 L700,180 Z" fill="#cf222e" fill-opacity="0.18"/>
+  <path d="M40,180 L130,180 C138,236 148,253 166,255 C260,240 350,224 430,212 L490,212 C530,196 580,184 660,180 L700,180" fill="none" stroke="#cf222e" stroke-width="2.5"/>
+  <text x="260" y="270" fill="#cf222e" font-size="12">less turned down as the note fades</text>
+
+  <!-- brackets -->
+  <g stroke="#1f2328" stroke-width="1.2" fill="none">
+    <path d="M130,290 L130,298 L166,298 L166,290"/>
+    <path d="M430,290 L430,298 L490,298 L490,290"/>
+    <path d="M490,290 L490,298 L660,298 L660,290"/>
+  </g>
+  <g stroke="#8c959f" stroke-width="1" stroke-dasharray="2 3">
+    <line x1="130" y1="140" x2="130" y2="290"/><line x1="166" y1="255" x2="166" y2="290"/>
+    <line x1="430" y1="140" x2="430" y2="290"/><line x1="490" y1="212" x2="490" y2="290"/><line x1="660" y1="180" x2="660" y2="290"/>
+  </g>
+  <text x="148" y="316" text-anchor="middle" fill="#1f2328" font-weight="bold">Attack</text>
+  <text x="148" y="332" text-anchor="middle" fill="#57606a" font-size="12">how fast it turns down</text>
+  <text x="460" y="316" text-anchor="middle" fill="#1f2328" font-weight="bold">Hold</text>
+  <text x="460" y="332" text-anchor="middle" fill="#57606a" font-size="12">waits</text>
+  <text x="575" y="316" text-anchor="middle" fill="#1f2328" font-weight="bold">Release</text>
+  <text x="575" y="332" text-anchor="middle" fill="#57606a" font-size="12">how fast it comes back up</text>
+</svg>

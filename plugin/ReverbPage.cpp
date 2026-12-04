@@ -23,14 +23,10 @@ ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p), meter (p
     addToggle (reverbOn, "reverbOn", "Reverb on/off\nThe reverb comes after the Doubler (every take shares one room). "
                                      "When it is off it uses no CPU; switched on again it starts with an empty room.");
     addToggle (freeze, "rvFreeze", "Freeze\nHolds the reverb tail forever and lets no new sound in. Character, Brightness, "
-                                   "Ducking and Auto Gate still work. Click and hold: frozen only while you hold the mouse.");
-    freeze.setTriggeredOnMouseDown (true);   // on at once; a long hold switches it off again on release
-    freeze.addMouseListener (this, false);
+                                   "Ducking and Auto Gate still work. Click again to let it go.");
+    freeze.setTriggeredOnMouseDown (true);   // on at once
     addToggle (gate, "rvGate", "Auto Gate\nCuts the reverb after the playing stops, after the Gate Hold time. "
                                "It finds its threshold by itself. Good on drums and tight rhythm parts.");
-    addToggle (lockMix, "rvLockMix", "Lock Mix\nKeeps the Mix where it is when you load a preset. New instances start "
-                                     "with the setting you chose last.");
-    lockMix.onClick = [this] { proc.presets().setLockMixDefault (lockMix.getToggleState()); };
 
     style.addItemList (state.getParameter ("rvStyle")->getAllValueStrings(), 1);
     style.setTooltip ("Style\n"
@@ -175,34 +171,20 @@ void ReverbPage::link (juce::Slider& moved, const juce::String& otherId)
 
 void ReverbPage::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.eventComponent == &freeze)
-    {
-        freezePressed = juce::Time::getMillisecondCounter();
-        freezeWasOn = ! freeze.getToggleState();   // the button has already switched on mouse down
-    }
-    else
-        for (auto& row : rows)
-            if (row != nullptr && e.eventComponent == &row->label)
+    for (auto& row : rows)
+        if (row != nullptr && e.eventComponent == &row->label)
+        {
+            if (e.mods.isPopupMenu())   // right-click a name: modulation
+                return delayui::modulationMenu (proc, row->label, row->id);
+            if (const auto slots = delayui::slotsOf (proc.delaySection(), row->id); ! slots.empty() && e.eventComponent != spaceLabel)
             {
-                if (e.mods.isPopupMenu())   // right-click a name: modulation
-                    return delayui::modulationMenu (proc, row->label, row->id);
-                if (const auto slots = delayui::slotsOf (proc.delaySection(), row->id); ! slots.empty() && e.eventComponent != spaceLabel)
-                {
-                    juce::CallOutBox::launchAsynchronously (delayui::slotList (proc, slots), row->label.getScreenBounds(), nullptr);
-                    return;
-                }
-                if (e.eventComponent == spaceLabel)
-                    showSpaceMenu();
+                juce::CallOutBox::launchAsynchronously (delayui::slotList (proc, slots), row->label.getScreenBounds(), nullptr);
                 return;
             }
-}
-
-// A long press on Freeze (it switched on) freezes only while held.
-void ReverbPage::mouseUp (const juce::MouseEvent& e)
-{
-    if (e.eventComponent == &freeze && ! freezeWasOn && freeze.getToggleState()
-        && juce::Time::getMillisecondCounter() - freezePressed > 400)
-        freeze.setToggleState (false, juce::sendNotificationSync);
+            if (e.eventComponent == spaceLabel)
+                showSpaceMenu();
+            return;
+        }
 }
 
 void ReverbPage::showSpaceMenu()
@@ -314,7 +296,6 @@ void ReverbPage::resized()
     h.removeFromLeft (16);
     freeze.setBounds (h.removeFromLeft (74));
     gate.setBounds (h.removeFromLeft (96));
-    lockMix.setBounds (h.removeFromLeft (92));
     trails.setBounds (h.removeFromLeft (70));
     sectionPresets.setBounds (h.removeFromLeft (64).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));

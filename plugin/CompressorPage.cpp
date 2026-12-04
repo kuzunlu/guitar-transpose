@@ -152,9 +152,6 @@ CompressorPage::CompressorPage (TransposeProcessor& p)
     sectionPresets.setTooltip ("Compressor presets\nSave or load only the Compressor's settings; the other sections stay.");
     sectionPresets.onClick = [this] { gt::showSectionPresetMenu (proc, sectionPresets, "Compressor"); };
     addAndMakeVisible (sectionPresets);
-    lockMix.setTooltip ("Lock Mix\nKeeps the Compressor's Mix where it is when you load a preset.");
-    lockMixAttachment = std::make_unique<ButtonAttachment> (state, "cpLockMix", lockMix);
-    addAndMakeVisible (lockMix);
     viewOn.setTooltip ("View on/off\nThe live picture of the compressor. Off: nothing is drawn or measured, so it uses no CPU.");
     viewAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("cpView"),
                                                                   [this] (float v)
@@ -356,7 +353,6 @@ void CompressorPage::resized()
     h.removeFromLeft (6);
     sectionPresets.setBounds (h.removeFromLeft (76));
     h.removeFromLeft (8);
-    lockMix.setBounds (h.removeFromLeft (90));
     viewOn.setBounds (h.removeFromLeft (64));
     meter.setBounds (h.removeFromLeft (110).reduced (0, 2));
     oversampling.setBounds (h.removeFromRight (70));

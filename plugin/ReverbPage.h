@@ -5,7 +5,7 @@
 #include "ReverbDisplay.h"
 #include "SectionTools.h"
 
-// The Reverb tab: a header row (on/off, style, freeze, gate, lock mix, which EQ to edit, view options), the display,
+// The Reverb tab: a header row (on/off, style, freeze, gate, which EQ to edit, view options), the display,
 // and every knob as a labelled slider in four columns.
 class ReverbPage final : public juce::Component
 {
@@ -16,8 +16,7 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
     void visibilityChanged() override;   // JUCE tells only this page, not its views, when the tab is shown
-    void mouseDown (const juce::MouseEvent& e) override;   // from Freeze and the Space label
-    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDown (const juce::MouseEvent& e) override;   // from the controls' names and the Space label
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -59,7 +58,7 @@ private:
     TransposeProcessor& proc;
     ReverbDisplay display;
 
-    juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, lockMix { "Lock Mix" }, viewOn { "View" },
+    juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, viewOn { "View" },
         piano { "Piano" }, trails { "Trails" };
     juce::TextButton sectionPresets { "Presets" };
     gt::SectionMeter meter;
@@ -76,7 +75,6 @@ private:
     std::vector<std::unique_ptr<Row>> rows;
     juce::Rectangle<int> header;
     juce::Label* spaceLabel = nullptr;
-    juce::uint32 freezePressed = 0;
-    bool freezeWasOn = false, linking = false;
+    bool linking = false;
     std::pair<double, double> linkStart;
 };

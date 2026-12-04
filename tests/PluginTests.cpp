@@ -578,11 +578,16 @@ TEST_CASE("Plugin: section presets change only their own section")
     CHECK(p.proc->delaySection().slotSource(3) == 1);
     CHECK(p.proc->delaySection().slotTargetId(3) == "dlTime");
 
-    // Lock Mix keeps the Mix when a section preset loads
+    // a preset is a snapshot of everything, the Mix and the View switch too
+    p.set("dlView", 0.0f);
+    REQUIRE(p.proc->presets().saveSection("Delay", "Test view off"));
     p.set("dlMix", 15.0f);
-    p.set("dlLockMix", 1.0f);
+    p.set("dlView", 1.0f);
     p.proc->presets().loadSection(p.proc->presets().sectionPresets("Delay")[0]);
-    CHECK(p.get("dlMix") == 15.0f);
+    CHECK(p.get("dlMix") == 61.0f);
+    CHECK(p.get("dlView") == 1.0f);
+    p.proc->presets().loadSection(p.proc->presets().sectionPresets("Delay")[1]);
+    CHECK(p.get("dlView") == 0.0f);
 
     // a Reverb preset leaves the Delay alone
     REQUIRE(p.proc->presets().saveSection("Reverb", "Test room"));
@@ -1344,9 +1349,8 @@ TEST_CASE("Plugin: Compressor section presets change only the Compressor")
     CHECK(p.get("compOn") == 1.0f);     // nor is the section's on switch
 
     p.set("cpMix", 15.0f);
-    p.set("cpLockMix", 1.0f);
     p.proc->presets().loadSection(p.proc->presets().sectionPresets("Compressor")[0]);
-    CHECK(p.get("cpMix") == 15.0f);
+    CHECK(p.get("cpMix") == 70.0f);
     folder.deleteRecursively();
 }
 

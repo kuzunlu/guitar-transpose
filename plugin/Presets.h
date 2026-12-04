@@ -32,9 +32,7 @@ public:
     void setFavourite (const juce::File& file, bool on);
 
     void saveAsDefault();                     // the current settings become the start of new instances
-    void loadStartup();                       // new instance: the Default preset and the Lock Mix default
-    void setLockMixDefault (bool on);
-    void setDelayLockMixDefault (bool on);
+    void loadStartup();                       // new instance: the Default preset
     void restoreFactory();                    // writes the factory presets again
     void setFolder (const juce::File& dir);   // an empty File: back to the standard folder
 

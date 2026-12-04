@@ -35,14 +35,10 @@ DelayPage::DelayPage (TransposeProcessor& p)
     // ---- header
     addHeaderToggle (delayOn, "delayOn", "Delay on/off\nThe delay comes after the Doubler (before or after the Reverb: see the order on the "
                                           "right). When it is off it uses no CPU; switched on again it starts empty.");
-    addHeaderToggle (freeze, "dlFreeze", "Freeze\nLets no new sound in and repeats what is in the delay forever. Click and hold: frozen "
-                                         "only while you hold the mouse.");
+    addHeaderToggle (freeze, "dlFreeze", "Freeze\nLets no new sound in and repeats what is in the delay forever. Click again to "
+                                         "let it go.");
     freeze.setTriggeredOnMouseDown (true);
-    freeze.addMouseListener (this, false);
     addHeaderToggle (reverse, "dlReverse", "Reverse\nEvery echo plays backwards.");
-    addHeaderToggle (lockMix, "dlLockMix", "Lock Mix\nKeeps the Mix where it is when you load a preset. New instances start with the setting "
-                                           "you chose last.");
-    lockMix.onClick = [this] { proc.presets().setDelayLockMixDefault (lockMix.getToggleState()); };
 
     mode.addItemList (state.getParameter ("dlMode")->getAllValueStrings(), 1);
     mode.setTooltip ("Mode\nSingle: one echo time (L/R offset for width). Dual: its own time on each side. Ping-Pong: the echoes "
@@ -420,12 +416,6 @@ void DelayPage::Overlay::paint (juce::Graphics& g)
 
 void DelayPage::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.eventComponent == &freeze)
-    {
-        freezePressed = juce::Time::getMillisecondCounter();
-        freezeWasOn = ! freeze.getToggleState();   // the button has already switched on mouse down
-        return;
-    }
     for (auto& c : cells)
         if (e.eventComponent == &c->label && c->target >= 0)
         {
@@ -436,13 +426,6 @@ void DelayPage::mouseDown (const juce::MouseEvent& e)
                 juce::CallOutBox::launchAsynchronously (delayui::slotList (proc, slots), c->label.getScreenBounds(), nullptr);
             return;
         }
-}
-
-// A long press on Freeze (it switched on) freezes only while held.
-void DelayPage::mouseUp (const juce::MouseEvent& e)
-{
-    if (e.eventComponent == &freeze && ! freezeWasOn && freeze.getToggleState() && juce::Time::getMillisecondCounter() - freezePressed > 400)
-        freeze.setToggleState (false, juce::sendNotificationSync);
 }
 
 void DelayPage::modulationMenu (Cell& cell)
@@ -626,7 +609,6 @@ void DelayPage::resized()
     h.removeFromLeft (10);
     freeze.setBounds (h.removeFromLeft (72));
     reverse.setBounds (h.removeFromLeft (80));
-    lockMix.setBounds (h.removeFromLeft (88));
     tapButton.setBounds (h.removeFromLeft (46).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));
     analyzer.setBounds (h.removeFromRight (150).reduced (0, 2));

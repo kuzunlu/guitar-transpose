@@ -67,7 +67,6 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                 number ("rvBrightness", "Reverb Brightness", 0.0f, 100.0f, 60.0f, "%"),
                 number ("rvWidth", "Reverb Stereo Width", 0.0f, 200.0f, 100.0f, "%", 100.0f),
                 number ("rvMix", "Reverb Mix", 0.0f, 100.0f, 25.0f, "%"),
-                toggle ("rvLockMix", "Reverb Lock Mix", false, false),
                 toggle ("rvView", "Reverb View", true, false),
                 choice ("rvAnalyzer", "Reverb Analyzer", { "Post", "Pre+Post", "Off" }, 0),
                 toggle ("rvFreeze", "Reverb Freeze", false),

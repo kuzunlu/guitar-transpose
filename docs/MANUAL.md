@@ -7,6 +7,8 @@ through them in this order:
 
 (A switch on the Delay tab puts the Delay before or after the Reverb.)
 
+![The sound goes through the Compressor, Transpose, Doubler, then Delay and Reverb in either order, then the safety limiter](images/signal-chain.svg)
+
 Every control has a tooltip: hold the mouse over it for a short explanation. This manual explains the same things
 with more room, and gives tips on what to use when.
 
@@ -58,7 +60,8 @@ section. The light turns red when the level went over 0 dB; click it to clear it
 **Section presets.** The **Presets** button on a tab saves or loads only that section's settings. The other
 sections stay as they are.
 
-**Lock Mix.** Keeps that section's Mix where it is when you load a preset.
+**A preset is a snapshot.** It saves every control, the Mix and the View switches too, and loading it sets them all
+back exactly.
 
 **View.** Switches the live picture of a section on or off. Off, nothing is measured or drawn, so it uses no CPU.
 A view also stops by itself while its tab is not showing.
@@ -69,6 +72,8 @@ ring out instead of stopping. The section uses CPU until the tail is silent.
 ---
 
 ## 3. The header
+
+![The header: presets, Undo and Redo, A and B, MIDI Learn, Bypass, Size and the output meter](images/header.png)
 
 | Control | What it does |
 |---|---|
@@ -91,6 +96,14 @@ A compressor evens out the level. When a note is louder than the **Threshold**, 
 as they are. The result: the loud and quiet parts of your playing are closer together. That gives sustain, a steadier
 level in the mix, and more "glue".
 
+![The Compressor tab with numbered parts](images/compressor.png)
+
+1. **The header row**: on/off, Style, Learn, Presets, View, the section meter, Max lookahead and Oversampling.
+2. **The last 6 seconds** of level going in and coming out.
+3. **The curve**: how each level comes out.
+4. **Meters and loudness.**
+5. **The small tabs**: Compression, Side chain and Output. The controls below change with them.
+
 ### Quick start
 
 1. Tick **Compressor**.
@@ -102,12 +115,12 @@ level in the mix, and more "glue".
 
 ### The display
 
-- **Left: the last 6 seconds.** Grey: the level going in. White line: the level coming out. Red from the top: how
+- **Left (2): the last 6 seconds.** Grey: the level going in. White line: the level coming out. Red from the top: how
   much the compressor turned the sound down (green: how much the Upward stage lifted it). Dashed line: the
   threshold.
-- **Middle: the curve.** A steady level on the bottom scale comes out at the height of the curve. The thin diagonal
+- **Middle (3): the curve.** A steady level on the bottom scale comes out at the height of the curve. The thin diagonal
   line is "no change". The white dot shows where your playing is right now.
-- **Right: meters.** IN, OUT and GR (gain reduction, how much is turned down). Below them: **loudness** in LUFS,
+- **Right (4): meters.** IN, OUT and GR (gain reduction, how much is turned down). Below them: **loudness** in LUFS,
   the measure streaming services use. *Momentary* = the last 0.4 s, *Short-term* = the last 3 s, *Integrated* = since
   you last reset it, *True peak* = the highest peak, including the peaks between samples. **Click the loudness** to
   reset Integrated and True peak.
@@ -122,6 +135,12 @@ level in the mix, and more "glue".
 | **Oversampling** | Off, 2x ... 32x. See [Do I need lookahead or oversampling?](#do-i-need-lookahead-or-oversampling) |
 
 ### Styles
+
+A style is not a preset: it moves no knobs. Each style is its own way of working: how it measures the level (the
+peaks, or the average over a few milliseconds), how its gain moves (the shape of the attack and release), whether it
+listens before or after it turns the sound down (*feedback* styles: Tube Opto, Vari-Mu and Classic), and what its curve
+looks like. Your Threshold, Ratio, Attack and the rest stay the same when you change the style, so you can compare
+them easily.
 
 | Style | What it is like | Good for |
 |---|---|---|
@@ -144,6 +163,8 @@ level in the mix, and more "glue".
 
 ### Compression tab
 
+![Left: above the threshold the level is turned down, with a soft knee. Right: the Upward stage lifts sounds below the up threshold](images/compression-curve.svg)
+
 | Control | What it does |
 |---|---|
 | **Threshold** | Levels above this are turned down. Lower = more of your playing is compressed. |
@@ -158,10 +179,14 @@ level in the mix, and more "glue".
 | **Up thresh. / Up ratio** | The **Upward stage**, with every style: sounds quieter than the up threshold are lifted. Up ratio 1:1 = off. 2:1 = 10 dB under the up threshold comes out 5 dB under. It lifts noise too, so keep the up threshold above your noise floor. |
 | **Character / Drive / Character first** | Adds colour: **Tube** (warm, even harmonics), **Diode** (harder, odd harmonics), **Bright** (like Tube, but the highs saturate first), **Tape** (soft and round). Drive = how hard. Quiet sounds stay clean. *Character first* puts the colour before the compression instead of after. |
 
+![A loud note: Attack is how fast it turns down, Hold is how long it waits, Release is how fast it comes back up](images/attack-release.svg)
+
 ### Side chain tab
 
 The side chain is what the compressor **listens to**. Normally that is your guitar, but it can be something else, and
 you can shape it with an EQ. You never hear the side chain itself (except with Audition).
+
+![The Side chain tab: a low cut at 120 Hz and a small lift at 2.5 kHz over the spectrum of the guitar](images/compressor-sidechain.png)
 
 **The side-chain EQ view.** Behind the curves: the spectrum of what the compressor listens to (before the EQ).
 - **Double-click** on empty space: a new band there (near the left or right edge: a low or high cut).
@@ -231,6 +256,8 @@ overtones. Those above what the sample rate can hold fold back down as harsh ton
 Shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string
 guitar. (Beta.)
 
+![The Transpose & Doubler tab: Transpose on the left, the Doubler on the right, the Doubler's view below](images/transpose-doubler.png)
+
 | Control | What it does |
 |---|---|
 | **Transpose** | Semitones up or down. -2 = one whole step down (E standard to D standard). |
@@ -273,8 +300,10 @@ summed to mono).
 
 Echoes: from a single slapback to rhythmic patterns, tape and analog sounds, and modulation.
 
+![The Delay tab: the echoes and the filters at the top, the small tabs in the middle, modulation at the bottom](images/delay.png)
+
 **Header:** on/off, **Mode** (Single, Dual, Ping-Pong, Rhythm), **Style** (33 echo sounds: tapes, analog pedals,
-digital units, choruses, radios, distortion, diffusion), **Freeze** (click and hold: frozen only while held),
+digital units, choruses, radios, distortion, diffusion), **Freeze** (click to switch on, click again to let go),
 **Reverse**, **Tap tempo**, **Order** (Delay then Reverb, or Reverb then Delay), the analyzer, View and Trails.
 
 **The views:**
@@ -311,6 +340,8 @@ Each slot has an Amount (-100 ... 100 %). Up to 24 slots.
 
 The room your guitar plays in: from a small ambience to a cathedral, with EQs for how long and how bright it rings.
 
+![The Reverb tab: the blue Decay Rate EQ and the yellow Post EQ over the spectrum, the controls below](images/reverb.png)
+
 **Styles:** **Modern** (natural rooms and halls), **Vintage** (early digital reverbs, always moving a little),
 **Plate** (fast, dense, bright), **Chamber** (a hard-walled echo chamber), **Spring** (the spring tank of a guitar amp,
 with its "drip"), **Shimmer** (a big hall whose tail climbs in pitch).
@@ -324,7 +355,7 @@ with its "drip"), **Shimmer** (a big hall whose tail climbs in pitch).
 | **Mix** | Reverb against the dry guitar. 100 % on a send track. |
 | **Ducking** | The reverb gets quieter while you play and blooms in the gaps. |
 | **Auto Gate / Gate hold** | Cuts the reverb after the playing stops (good on tight rhythm parts). |
-| **Freeze** | Holds the tail forever and lets no new sound in. Click and hold: frozen only while held. |
+| **Freeze** | Holds the tail forever and lets no new sound in. Click again to let it go. |
 | **Shimmer / Shim. pitch** | Shimmer style: how much of the tail climbs, and by how much (+12 = an octave). |
 | **Input / Output** | Levels (Alt+drag one: the other moves the opposite way, so the loudness stays). |
 
@@ -343,6 +374,8 @@ preset list). The reverb is set to sound like it, as normal settings you can sti
 
 For a recorded DI track, Studio render gives the best-quality transpose. It works on the whole recording at once
 (not in real time), so it can follow every overtone from its pick to its end.
+
+![The Studio render tab: drop the DI recording, then Render](images/studio-render.png)
 
 1. Set **Transpose** (and Fine, Tone match) on the Transpose & Doubler tab.
 2. On the **Studio render** tab, drop the DI recording (WAV, AIFF or FLAC), or drag the clip from Ableton onto it.
@@ -382,7 +415,8 @@ hosts check that the track is not mono.
 at the top of the device, then **Audio From**). Without a side chain it hears silence.
 
 **The output is never louder than -0.3 dB.** The safety limiter is on (Size menu). It catches very high feedback and
-self-oscillating filters. Switch it off if you want.
+self-oscillating filters. It never makes anything louder: below -0.3 dB it does nothing at all, and above it, it only
+turns the peaks down. Switch it off if you want.
 
 **My MIDI controller does not move anything.** In Ableton, a MIDI track's **MIDI To** must be this track, Guitar Tools.
 Then use **MIDI Learn** in the header.
