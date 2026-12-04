@@ -271,7 +271,7 @@ summed to mono).
 
 ## 7. Delay
 
-Echoes, with the features of FabFilter Timeless 3 and Soundtoys EchoBoy, our own sound.
+Echoes: from a single slapback to rhythmic patterns, tape and analog sounds, and modulation.
 
 **Header:** on/off, **Mode** (Single, Dual, Ping-Pong, Rhythm), **Style** (33 echo sounds: tapes, analog pedals,
 digital units, choruses, radios, distortion, diffusion), **Freeze** (click and hold: frozen only while held),
@@ -309,7 +309,7 @@ Each slot has an Amount (-100 ... 100 %). Up to 24 slots.
 
 ## 8. Reverb
 
-Every feature of FabFilter Pro-R 2 (except surround) and more, our own sound.
+The room your guitar plays in: from a small ambience to a cathedral, with EQs for how long and how bright it rings.
 
 **Styles:** **Modern** (natural rooms and halls), **Vintage** (early digital reverbs, always moving a little),
 **Plate** (fast, dense, bright), **Chamber** (a hard-walled echo chamber), **Spring** (the spring tank of a guitar amp,
