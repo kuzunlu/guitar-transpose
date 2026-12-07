@@ -1574,6 +1574,9 @@ Done (not released yet):
 
 8. The Delay's "Filters after" switch is gone (user decision, same day); old projects get those filters in the EQ.
 Released as 0.5.2.
+9. Compressor hiss (user, same day): make-up gain and the Upward stage lifted the hiss between notes by 11-24 dB, and
+   Auto gain Dynamic only after the first note, so it seemed to grow after a hit. Fixed with a Floor control (see
+   DECISIONS). For 0.5.3.
 
 Known problem, for later (user, 2026-12-07): **Live transpose with vibrato and bends** "fucks up really badly with a
 lot of artifacts", vibrato most of all. The Live engine is tuned on steady notes; it needs tests with moving pitch

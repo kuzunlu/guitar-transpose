@@ -26,7 +26,7 @@ CompressorDisplay::CompressorDisplay (TransposeProcessor& p) : proc (p), comp (p
     setTooltip ("What the compressor does\nLeft: the last 6 seconds. Dim: the level going in; white: coming out; red from the "
                 "top: how much it turned the sound down (green: lifted by Upward); dashed: the threshold.\n"
                 "Middle: the curve. A steady level on the bottom scale comes out at the height of the curve. The dot is "
-                "where the sound is now.\nRight: meters and loudness (LUFS). Click the loudness to start Integrated and "
+                "where the sound is now. Dashed line: the Floor (quieter sounds get no make-up and no lift).\nRight: meters and loudness (LUFS). Click the loudness to start Integrated and "
                 "True peak again.");
 }
 
@@ -225,6 +225,15 @@ void CompressorDisplay::drawKnee (juce::Graphics& g, juce::Rectangle<float> r, c
     }
     g.setColour (theme::textDim.withAlpha (0.5f));
     g.drawLine ({ r.getBottomLeft(), r.getTopRight() }, 1.0f);   // 1:1, nothing changed
+    if (p.noiseFloorDb > floorDb)   // the Floor: quieter input gets no make-up and no lift
+    {
+        const float x = xOf (p.noiseFloorDb);
+        const float dash[] = { 3.0f, 3.0f };
+        g.setColour (theme::textDim);
+        g.drawDashedLine ({ x, r.getY(), x, r.getBottom() }, dash, 2, 1.0f);
+        g.setFont (juce::FontOptions (10.0f));
+        g.drawText ("floor", juce::Rectangle<float> (x + 3.0f, r.getBottom() - 28.0f, 40.0f, 12.0f), juce::Justification::left);
+    }
 
     juce::Path curve;
     for (int i = 0; i <= (int) r.getWidth(); ++i)

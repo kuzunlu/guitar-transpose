@@ -150,6 +150,12 @@ bool Presets::load (const juce::File& file)
         off.setProperty ("id", "toneMatch", nullptr).setProperty ("value", 0.0f, nullptr);
         tree.appendChild (off, nullptr);
     }
+    if (! tree.getChildWithProperty ("id", "cpFloor").isValid())   // saved before the Compressor's Floor: keep its sound
+    {
+        juce::ValueTree off ("PARAM");
+        off.setProperty ("id", "cpFloor", nullptr).setProperty ("value", -100.0f, nullptr);
+        tree.appendChild (off, nullptr);
+    }
     tree.setProperty (nameProperty, xml->getStringAttribute ("name", file.getFileNameWithoutExtension()), nullptr);
     outeq::upgradeState (tree);   // the Reverb's Post EQ became its EQ (0.5.2)
     state.replaceState (tree);
@@ -276,6 +282,8 @@ bool Presets::loadSection (const juce::File& file)
             continue;
         const auto id = ranged->getParameterID();
         float value = ranged->convertFrom0to1 (ranged->getDefaultValue());
+        if (id == "cpFloor")
+            value = -100.0f;   // a file saved before the Floor: off, so it keeps its sound
         for (auto* e : xml->getChildWithTagNameIterator ("Param"))
             if (e->getStringAttribute ("id") == id)
                 value = (float) e->getDoubleAttribute ("value");

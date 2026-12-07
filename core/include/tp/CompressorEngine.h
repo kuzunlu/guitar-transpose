@@ -72,6 +72,9 @@ struct CompressorParams
     float mix = 1.0f;            // 0 ... 2
     bool delta = false;          // the output is what the compressor takes away
     bool autoThreshold = false;
+    // Floor: while the input is quieter than this (dBFS), the make-up gain and the upward lift fade out, so hiss
+    // between notes comes out no louder than it went in. -100 = off.
+    float noiseFloorDb = -100.0f;
     float inputDb = 0.0f, inputPan = 0.0f, outputDb = 0.0f, outputPan = 0.0f;   // pans -1 ... 1 (balance)
 };
 

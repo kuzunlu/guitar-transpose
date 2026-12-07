@@ -187,6 +187,9 @@ CompressorPage::CompressorPage (TransposeProcessor& p)
                                               "Works with every style.");
     addSlider ("cpUpRatio", "Up ratio", "Up ratio\nHow much quiet sounds are lifted. 1:1 = the Upward stage is off. 2:1 = "
                                         "10 dB under the up threshold comes out 5 dB under. Careful: it lifts noise too.");
+    addSlider ("cpFloor", "Floor", "Floor\nKeeps the hiss between notes from getting louder. While your guitar is quieter than "
+                                   "this level, the compressor gives it no make-up gain and no upward lift, so hiss comes out "
+                                   "at the level it went in. Set it just above your amp sim's hiss. At the bottom: off.");
     nextColumn();
     addCombo ("cpCharacter", "Character", "Character\nAdds colour (harmonics). Tube: warm, even harmonics. Diode: harder, odd "
                                           "harmonics. Bright: like Tube, but the highs saturate first. Tape: soft and round.");

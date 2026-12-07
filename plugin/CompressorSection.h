@@ -115,7 +115,7 @@ private:
                        *characterPre = nullptr, *source = nullptr, *tempoSync = nullptr, *tempoOffset = nullptr,
                        *tempoLength = nullptr, *sideChainDb = nullptr, *audition = nullptr, *link = nullptr, *channelMode = nullptr,
                        *gain = nullptr, *autoGain = nullptr, *dryDb = nullptr, *mix = nullptr, *delta = nullptr,
-                       *autoThreshold = nullptr, *inputDb = nullptr, *inputPan = nullptr, *outputDb = nullptr, *outputPan = nullptr,
+                       *autoThreshold = nullptr, *noiseFloor = nullptr, *inputDb = nullptr, *inputPan = nullptr, *outputDb = nullptr, *outputPan = nullptr,
                        *oversampling = nullptr;
     struct BandPtrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place, *byp; };
     std::array<BandPtrs, tp::CompressorParams::bands> bands {};

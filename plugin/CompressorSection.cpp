@@ -84,6 +84,10 @@ void CompressorSection::addParameters (juce::AudioProcessorValueTreeState::Param
                 number ("cpRange", "Compressor Range", 0.0f, 60.0f, 24.0f, "dB"),
                 number ("cpUpThreshold", "Compressor Up Threshold", -80.0f, 0.0f, -40.0f, "dB"),
                 ratioNumber ("cpUpRatio", "Compressor Up Ratio", 1.0f),
+                // added in 0.5.3 (ID version 8); projects and presets saved before it open with it off (-100)
+                std::make_unique<AudioParameterFloat> (juce::ParameterID { "cpFloor", 8 }, "Compressor Floor",
+                                                       NormalisableRange<float> (-100.0f, -20.0f, 0.1f), -60.0f,
+                                                       juce::AudioParameterFloatAttributes().withLabel ("dB")),
                 number ("cpAttack", "Compressor Attack", 0.005f, 250.0f, 10.0f, "ms", 10.0f, 0.001f),
                 number ("cpRelease", "Compressor Release", 5.0f, 5000.0f, 100.0f, "ms", 100.0f),
                 toggle ("cpAutoRelease", "Compressor Auto Release", false),
@@ -168,6 +172,7 @@ CompressorSection::CompressorSection (juce::AudioProcessorValueTreeState& s) : s
     mix = get ("cpMix");
     delta = get ("cpDelta");
     autoThreshold = get ("cpAutoThreshold");
+    noiseFloor = get ("cpFloor");
     inputDb = get ("cpInput");
     inputPan = get ("cpInputPan");
     outputDb = get ("cpOutput");
@@ -258,6 +263,7 @@ tp::CompressorParams CompressorSection::currentParams() const
     p.mix = mix->load() / 100.0f;
     p.delta = delta->load() > 0.5f;
     p.autoThreshold = autoThreshold->load() > 0.5f;
+    p.noiseFloorDb = noiseFloor->load();
     p.inputDb = inputDb->load();
     p.inputPan = inputPan->load() / 100.0f;
     p.outputDb = outputDb->load();

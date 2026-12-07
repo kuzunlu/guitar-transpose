@@ -493,6 +493,8 @@ TEST_CASE("Plugin: a project saved by 0.2.0 (no Delay settings) opens with the D
     CHECK(p.get("safetyLimiter") == 1.0f);
     CHECK(p.get("toneMatch") == 0.0f);   // saved before Tone match: it keeps its sound
     CHECK(p.get("compOn") == 0.0f);      // saved before the Compressor
+    CHECK(p.get("cpFloor") == -100.0f);  // saved before the Floor: off, so it keeps its sound
+    CHECK(Plugin().get("cpFloor") == -60.0f);   // a new instance starts with it on
     CHECK(p.get("cpMaxLookahead") == 0.0f);
     CHECK(p.get("cpOversampling") == 0.0f);
     CHECK(p.proc->delaySection().slotSource(0) == 0);

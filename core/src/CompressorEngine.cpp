@@ -603,6 +603,11 @@ struct CompressorEngine::Impl
     // auto threshold (PLAN 19.2): long-term power of the side chain while it plays
     double longPower = 0.0, fastPower = 0.0, aLong = 0.0, aFast = 0.0;
 
+    // Floor: followers of the input's peak and average power; floorWeight 0 = above the floor (all of the boost),
+    // 1 = under it (none)
+    double floorEnv = 0.0, floorPower = 0.0, floorWeight = 0.0, aFloorEnv = 0.0, aFloorPower = 0.0, aFloorOpen = 0.0, aFloorClose = 0.0;
+    bool floorOn = false;
+
     std::vector<float> gainOut;
     float levelOut = static_cast<float>(floorDb);
 
@@ -696,6 +701,7 @@ struct CompressorEngine::Impl
             kWet[static_cast<size_t>(c)].clear();
         }
         loudIn = loudOut = loudFast = dynamicDb = 0.0;
+        floorEnv = floorPower = floorWeight = 0.0;
         longPower = std::pow(10.0, -18.0 / 10.0);
         fastPower = 0.0;
         levelOut = static_cast<float>(floorDb);
@@ -790,6 +796,11 @@ struct CompressorEngine::Impl
         }
         aLong = coefficient(3.0, fs);
         aFast = coefficient(0.05, fs);
+        floorOn = p.noiseFloorDb > -99.0f;
+        aFloorEnv = coefficient(0.05, fs);     // the peak follower lets go over 50 ms
+        aFloorPower = coefficient(0.03, fs);   // the average over about 30 ms
+        aFloorOpen = coefficient(0.001, fs);   // playing again: the boost is back at once
+        aFloorClose = coefficient(0.15, fs);   // into the hiss: a soft fade, so note tails are not chopped
     }
 
     // --------------------------------------------------------------------------------------------- detection
@@ -1024,9 +1035,13 @@ struct CompressorEngine::Impl
 
     // a: the audio, s: the side chain (both late by their lookahead), at the processing rate. Returns the output in
     // o. gainDb / levelDb: for the meters.
+    // floorBoost: how much of the boost (make-up and upward lift, in dB) the Floor takes back, 0 ... 1. wetDb: the
+    // make-up in dB.
     void frame(const double* a, const double* s, double* o, const Lanes& lanes, double mix, double wet, double dry,
-               double& meterGain, double& meterLevel)
+               double& meterGain, double& meterLevel, double floorBoost, double wetDb)
     {
+        // the Floor: whatever the gain and the make-up lift above 0 dB, it takes back (as much as floorBoost says)
+        auto underFloor = [floorBoost, wetDb](double g) { return floorBoost > 0.0 ? g - floorBoost * std::max(0.0, g + wetDb) : g; };
         double A[2] { a[0], channels > 1 ? a[1] : 0.0 }, S[2] { s[0], channels > 1 ? s[1] : 0.0 };
         if (lanes.ms)
         {
@@ -1086,7 +1101,7 @@ struct CompressorEngine::Impl
             const int c = lanes.proc[i], d = lanes.detOf[i];
             auto& sat = saturation[static_cast<size_t>(c)];
             double x = A[c];
-            double compressed, dryLane, raw;
+            double compressed, dryLane, raw, measured;   // measured: without the Floor (for Auto gain Dynamic)
             if (multi)
             {
                 double ab[bandsMax];
@@ -1094,16 +1109,20 @@ struct CompressorEngine::Impl
                 dryLane = audioSplit[static_cast<size_t>(c)].dry(x);
                 compressed = 0.0;
                 raw = 0.0;
+                measured = 0.0;
                 double strongest = 0.0;
                 for (int b = 0; b < bandsMax; ++b)
                 {
                     const double g = gainOf(amount(gain[static_cast<size_t>(c)][static_cast<size_t>(b)],
                                                    upGainState[static_cast<size_t>(c)][static_cast<size_t>(b)], L[d][b], b)) * gainScale;
-                    if (std::abs(g) > std::abs(strongest))
-                        strongest = g;
-                    const double h = std::exp(g * ln10over20);
-                    raw += ab[b] * h;
-                    compressed += (characterOn && p.characterPre ? sat.process(ab[b], p.character, driveGain) : ab[b]) * h;
+                    const double heard = underFloor(g);
+                    if (std::abs(heard) > std::abs(strongest))
+                        strongest = heard;
+                    const double hHeard = std::exp(heard * ln10over20);
+                    const double shaped = characterOn && p.characterPre ? sat.process(ab[b], p.character, driveGain) : ab[b];
+                    raw += ab[b] * hHeard;
+                    compressed += shaped * hHeard;
+                    measured += shaped * std::exp(g * ln10over20);
                 }
                 if (std::abs(strongest) > std::abs(meterGain))
                     meterGain = strongest;
@@ -1112,16 +1131,24 @@ struct CompressorEngine::Impl
             {
                 dryLane = x;
                 const double g = gainOf(amount(gain[static_cast<size_t>(c)][0], upGainState[static_cast<size_t>(c)][0], L[d][0], 1)) * gainScale;
-                if (std::abs(g) > std::abs(meterGain))
-                    meterGain = g;
-                const double h = std::exp(g * ln10over20);
-                raw = x * h;
-                compressed = (characterOn && p.characterPre ? sat.process(x, p.character, driveGain) : x) * h;
+                const double heard = underFloor(g);
+                if (std::abs(heard) > std::abs(meterGain))
+                    meterGain = heard;
+                const double hHeard = std::exp(heard * ln10over20);
+                const double shaped = characterOn && p.characterPre ? sat.process(x, p.character, driveGain) : x;
+                raw = x * hHeard;
+                compressed = shaped * hHeard;
+                measured = shaped * std::exp(g * ln10over20);
             }
             if (characterOn && ! p.characterPre)
+            {
+                const double before = compressed;
                 compressed = sat.process(compressed, p.character, driveGain);
+                // one saturation state per lane: the measured path takes the same change (exact while no Floor acts)
+                measured = measured == before ? compressed : before != 0.0 ? measured * (compressed / before) : measured;
+            }
             dryOf[c] = dryLane;
-            wetOf[c] = compressed;
+            wetOf[c] = measured;
 
             if (p.audition && p.source != CompressorParams::trigger)
                 out[c] = S[c];
@@ -1265,13 +1292,38 @@ struct CompressorEngine::Impl
                     dynamicDb = std::clamp(10.0 * std::log10(loudIn / loudOut), -24.0, 24.0);
                 wet *= std::exp(dynamicDb * ln10over20);
             }
+
+            // the Floor follows the input (the audio, not the side chain: the hiss is in the guitar)
+            double floorBoost = 0.0;
+            if (floorOn)
+            {
+                double peakIn = 0.0, powerIn = 0.0;
+                for (int c = 0; c < channels; ++c)
+                {
+                    peakIn = std::max(peakIn, std::abs(static_cast<double>(x[c])));
+                    powerIn = std::max(powerIn, static_cast<double>(x[c]) * x[c]);
+                }
+                floorEnv = peakIn > floorEnv ? peakIn : peakIn + aFloorEnv * (floorEnv - peakIn);
+                floorPower = powerIn + aFloorPower * (floorPower - powerIn);
+                // the hiss is judged by its average (its peaks are about 10 dB higher); a pick opens at once through
+                // its peak, which jumps far more than that
+                const double envDb = std::max(10.0 * std::log10(std::max(floorPower, 1.0e-20)),
+                                              20.0 * std::log10(std::max(floorEnv, 1.0e-10)) - 12.0);
+                // at the floor and under it: none of the boost; within 6 dB above it the boost fades in
+                const double target = std::clamp((static_cast<double>(p.noiseFloorDb) + 6.0 - envDb) / 6.0, 0.0, 1.0);
+                floorWeight = target + (target < floorWeight ? aFloorOpen : aFloorClose) * (floorWeight - target);
+                if (target == 0.0 && floorWeight < 1.0e-6)
+                    floorWeight = 0.0;   // above the floor the sound is exactly what it is without one
+                floorBoost = floorWeight;
+            }
+            const double wetDb = 20.0 * std::log10(std::max(wet, 1.0e-10));
             double meterGain = 0.0;
             for (int k = 0; k < factor; ++k)
             {
                 const double a[2] { up[0][k], channels > 1 ? up[1][k] : 0.0 };
                 const double sd[2] { side[0][k], channels > 1 ? side[1][k] : 0.0 };
                 double o[2] {};
-                frame(a, sd, o, ln, mix, wet, dry, meterGain, blockLevel);
+                frame(a, sd, o, ln, mix, wet, dry, meterGain, blockLevel, floorBoost, wetDb);
                 for (int c = 0; c < channels; ++c)
                     res[c][k] = pad[static_cast<size_t>(c)].process(static_cast<float>(o[c]), padSamples);
             }

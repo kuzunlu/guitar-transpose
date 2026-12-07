@@ -1211,3 +1211,105 @@ TEST_CASE("Compressor: Auto gain Dynamic brings the loudness back, adds the Gain
     INFO("before the silence " << before << " dB, after " << e2.autoGainNowDb());
     CHECK(std::abs(e2.autoGainNowDb() - before) < 0.01);
 }
+
+namespace
+{
+// Hiss at -60 dBFS, a plucked note at 3 s (-6 dBFS, falling 30 dB a second), then hiss again.
+Signal hissAndNote(double fs, double seconds)
+{
+    std::mt19937 rng(7);
+    std::normal_distribution<float> gauss(0.0f, 1.0f);
+    Signal x(static_cast<size_t>(fs * seconds));
+    for (auto& v : x)
+        v = static_cast<float>(fromDb(-60.0) * gauss(rng));
+    const size_t at = static_cast<size_t>(fs * 3.0);
+    for (size_t i = at; i < x.size(); ++i)
+    {
+        const double t = static_cast<double>(i - at) / fs;
+        x[i] += static_cast<float>(fromDb(-6.0 - 30.0 * t) * std::sin(2.0 * pi * 196.0 * t));
+    }
+    return x;
+}
+
+double rmsDb(const Signal& s, double fs, double from, double to)
+{
+    double e = 0.0;
+    const size_t a = static_cast<size_t>(from * fs), b = static_cast<size_t>(to * fs);
+    for (size_t i = a; i < b; ++i)
+        e += static_cast<double>(s[i]) * s[i];
+    return 10.0 * std::log10(e / static_cast<double>(b - a) + 1e-30);
+}
+} // namespace
+
+TEST_CASE("Compressor Floor: the hiss between notes comes out no louder than it went in")
+{
+    constexpr double fs = 48000.0;
+    const auto x = hissAndNote(fs, 16.0);
+    struct Setting { const char* name; int style; float t, ratio, attack, release, upT, upR; int autoGain; };
+    // the factory presets that raised the hiss by up to 13 dB: make-up gain (Static, Dynamic) and the Upward stage
+    const Setting settings[] = { { "Lead Sustain", CompressorParams::opto, -30, 4, 10, 250, -50, 2, CompressorParams::autoGainDynamic },
+                                 { "Lead Sustain, static", CompressorParams::opto, -30, 4, 10, 250, -50, 2, CompressorParams::autoGainStatic },
+                                 { "Country Squash", CompressorParams::pedal, -32, 6, 4, 150, -40, 1, CompressorParams::autoGainDynamic },
+                                 { "Upward style", CompressorParams::upward, -18, 4, 10, 100, -40, 1, CompressorParams::autoGainOff } };
+    for (const auto& s : settings)
+    {
+        CompressorParams p;
+        p.style = s.style;
+        p.thresholdDb = s.t;
+        p.ratio = s.ratio;
+        p.attackMs = s.attack;
+        p.releaseMs = s.release;
+        p.upThresholdDb = s.upT;
+        p.upRatio = s.upR;
+        p.autoGain = s.autoGain;
+        auto render = [&](float floor)
+        {
+            p.noiseFloorDb = floor;
+            auto e = make(p, fs);
+            return run(e, x, x).l;
+        };
+        const auto off = render(-100.0f), on = render(-55.0f);
+        const double hissIn = rmsDb(x, fs, 12.0, 16.0);
+        const double hissOff = rmsDb(off, fs, 12.0, 16.0) - hissIn, hissOn = rmsDb(on, fs, 12.0, 16.0) - hissIn;
+        const double beforeOn = rmsDb(on, fs, 2.0, 3.0) - rmsDb(x, fs, 2.0, 3.0);
+        // the note keeps its make-up; only its first 50 ms may differ, and only by being quieter: without the Floor
+        // the boost given to the hiss is still there when the pick arrives (a pop of up to +12 dB)
+        const double noteOff = rmsDb(off, fs, 3.05, 3.5), noteOn = rmsDb(on, fs, 3.05, 3.5);
+        const double pickOff = rmsDb(off, fs, 3.0, 3.05), pickOn = rmsDb(on, fs, 3.0, 3.05);
+        std::printf("  %-22s hiss after a note: %+5.1f dB without the Floor, %+5.1f dB with it (before the note %+4.1f); "
+                    "note %+5.2f dB, pick %+5.1f dB\n", s.name, hissOff, hissOn, beforeOn, noteOn - noteOff, pickOn - pickOff);
+        INFO(s.name);
+        CHECK(hissOn < 1.0);
+        CHECK(beforeOn < 1.0);
+        CHECK(std::abs(noteOn - noteOff) < 0.1);
+        CHECK(pickOn < pickOff + 0.1);
+    }
+}
+
+TEST_CASE("Compressor Floor: above it the sound is exactly the same as without one")
+{
+    constexpr double fs = 48000.0;
+    Signal x(static_cast<size_t>(fs * 2.0));
+    sine(x, 0, x.size(), fromDb(-20.0), 330.0, fs);
+    for (int autoGain : { CompressorParams::autoGainStatic, CompressorParams::autoGainDynamic })
+    {
+        CompressorParams p;
+        p.style = CompressorParams::opto;
+        p.thresholdDb = -30.0f;
+        p.upThresholdDb = -50.0f;
+        p.upRatio = 2.0f;
+        p.autoGain = autoGain;
+        p.wetDb = 3.0f;
+        auto e1 = make(p, fs);
+        const auto off = run(e1, x, x).l;
+        p.noiseFloorDb = -55.0f;
+        auto e2 = make(p, fs);
+        const auto on = run(e2, x, x).l;
+        size_t differ = 0;
+        for (size_t i = static_cast<size_t>(0.05 * fs); i < x.size(); ++i)   // after the first 50 ms
+            differ += on[i] != off[i] ? 1 : 0;
+        INFO("auto gain " << autoGain);
+        CHECK(differ == 0);
+    }
+}
+

@@ -531,6 +531,12 @@ void TransposeProcessor::setStateInformation (const void* data, int sizeInBytes)
                 off.setProperty ("id", "toneMatch", nullptr).setProperty ("value", 0.0f, nullptr);
                 tree.appendChild (off, nullptr);
             }
+            if (! tree.getChildWithProperty ("id", "cpFloor").isValid())   // saved before the Compressor's Floor
+            {
+                juce::ValueTree off ("PARAM");
+                off.setProperty ("id", "cpFloor", nullptr).setProperty ("value", -100.0f, nullptr);
+                tree.appendChild (off, nullptr);
+            }
             outeq::upgradeState (tree);   // the Reverb's Post EQ became its EQ (0.5.2)
             params.replaceState (tree);
             undoHistory.clear();

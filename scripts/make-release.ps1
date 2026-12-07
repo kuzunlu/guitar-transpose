@@ -63,6 +63,8 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**Fixed in 0.5.3:** the Compressor made the hiss between notes louder and louder after you played (by up to 13 dB with the Lead Sustain and Country Squash presets, 24 dB with the Upward style). Its make-up gain and Upward stage lifted the hiss too. A new **Floor** control (Compression tab, -60 dB for new instances and the factory presets) stops that: below it, the guitar gets no make-up and no lift, so the hiss comes out at the level it went in, and a pick no longer starts with a pop. Notes above the Floor sound exactly as before. Projects saved before open with it off.
+
 **New in 0.5.2:** an **EQ** on the Delay and on the Reverb: up to 8 bands, every type (bells, shelves, cuts up to 96 dB/oct, notch, band pass, tilt), each band on stereo, left, right, mid or side, with the spectrum behind the curves. It shapes only the echoes or the reverb, never your dry guitar. The **EQ** button in each tab's header shows it.
 
 **Changed in 0.5.2:**

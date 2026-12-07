@@ -177,7 +177,8 @@ them easily.
 | **Release** | How fast it comes back up after the note gets quieter. |
 | **Hold** | Waits this long after a peak before it starts to come back up. |
 | **Lookahead** | Lets it see a loud note coming, so it is ready when it arrives. Only up to Max lookahead. |
-| **Up thresh. / Up ratio** | The **Upward stage**, with every style: sounds quieter than the up threshold are lifted. Up ratio 1:1 = off. 2:1 = 10 dB under the up threshold comes out 5 dB under. It lifts noise too, so keep the up threshold above your noise floor. |
+| **Up thresh. / Up ratio** | The **Upward stage**, with every style: sounds quieter than the up threshold are lifted. Up ratio 1:1 = off. 2:1 = 10 dB under the up threshold comes out 5 dB under. It lifts noise too; the Floor stops that. |
+| **Floor** | Keeps the hiss between notes from getting louder. A compressor turns everything up to make up for the loud notes it turned down (make-up gain), and the Upward stage lifts quiet sounds: hiss gets both. While your guitar is quieter than the Floor, it gets no make-up and no lift, so hiss comes out at the level it went in. Notes above it are not touched. Set it a few dB above your amp sim's hiss (-60 dB suits most; with a noisy high-gain amp try -50). At the bottom: off. Projects saved before 0.5.3 open with it off. |
 | **Character / Drive / Character first** | Adds colour: **Tube** (warm, even harmonics), **Diode** (harder, odd harmonics), **Bright** (like Tube, but the highs saturate first), **Tape** (soft and round). Drive = how hard. Quiet sounds stay clean. *Character first* puts the colour before the compression instead of after. |
 
 ![A loud note: Attack is how fast it turns down, Hold is how long it waits, Release is how fast it comes back up](images/attack-release.svg)
@@ -776,6 +777,10 @@ hosts check that the track is not mono.
 
 **The Compressor's External source does nothing.** Choose the side-chain track in Ableton (the **Sidechain** button
 at the top of the device, then **Audio From**). Without a side chain it hears silence.
+
+**The hiss between notes gets louder with the Compressor.** Its make-up gain and its Upward stage lift everything
+quiet, hiss too. Raise the Compressor's **Floor** (Compression tab) until the hiss stops getting louder: just above
+your amp sim's hiss.
 
 **The output is never louder than -0.3 dB.** The safety limiter is on (Size menu). It catches very high feedback and
 self-oscillating filters. It never makes anything louder: below -0.3 dB it does nothing at all, and above it, it only
