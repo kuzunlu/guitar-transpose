@@ -79,8 +79,9 @@ inline float parseValue (const juce::String& text, const juce::RangedAudioParame
     return p.convertFrom0to1 (p.getValueForText (text));
 }
 
-// A slider that also: resets to its default on Ctrl+click or double-click, moves 10 times finer while Shift is
-// held when the drag starts (and for the mouse wheel), and reads typed values with parseValue().
+// A slider that also: follows the mouse both ways (right or up = more, left or down = less), resets to its default
+// on Ctrl+click or double-click, moves 10 times finer while Shift is held when the drag starts (and for the mouse
+// wheel), and reads typed values with parseValue().
 class FineSlider : public juce::Slider
 {
 public:
@@ -97,15 +98,16 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         fine = e.mods.isShiftDown() && ! e.mods.isCommandDown() && isEnabled();
-        startProportion = valueToProportionOfLength (getValue());
         juce::Slider::mouseDown (e);
+        startProportion = valueToProportionOfLength (getValue());   // after a Ctrl+click reset
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (! fine)
+        if (! isEnabled() || ! e.mods.isLeftButtonDown() || (isRotary() && ! fine))   // a knob already goes both ways
             return juce::Slider::mouseDrag (e);
-        const double moved = 0.1 * e.getDistanceFromDragStartX() / juce::jmax (1, getWidth() - 80);
+        const double pixels = isRotary() ? 250.0 : (double) juce::jmax (1, getWidth() - 80);   // for the whole range
+        const double moved = (fine ? 0.1 : 1.0) * (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / pixels;
         setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, startProportion + moved)), juce::sendNotificationSync);
     }
 

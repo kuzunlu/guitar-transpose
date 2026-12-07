@@ -4,11 +4,13 @@
 #include "DelayEchoView.h"
 #include "DelayFilterView.h"
 #include "DelayModPanel.h"
+#include "OutputEqView.h"
 #include "PluginProcessor.h"
 #include "SectionTools.h"
 
 // The Delay tab (PLAN 18): a header row (on/off, mode, style, freeze, reverse, tap tempo, the order of
-// Delay and Reverb, the analyzer, view on/off), the echo view and the filter view, the controls on six small tabs,
+// Delay and Reverb, the analyzer, the EQ button, view on/off), the echo view and the filter view (or the EQ in their
+// place), the controls on six small tabs,
 // and the modulation panel at the bottom.
 // Modulation: drag a source's dot from the panel onto any control (a new slot). A modulated control shows a dot in
 // its source's colour by its name and a mark where modulation moves it; click the name to see its slots,
@@ -80,11 +82,13 @@ private:
     DelayEchoView echoView;
     DelayFilterView filterView;
     DelayModPanel modPanel;
+    OutputEqView outputEq;   // in place of the echo and filter views while the EQ button is on
     Overlay overlay { *this };
 
     juce::ToggleButton delayOn { "Delay" }, freeze { "Freeze" }, reverse { "Reverse" }, viewOn { "View" };
     juce::ComboBox mode, style, order, analyzer;
-    juce::TextButton tapButton { "Tap" }, tapsMode { "Taps" }, patterns { "Pattern" }, sectionPresets { "Delay presets" };
+    juce::TextButton tapButton { "Tap" }, tapsMode { "Taps" }, patterns { "Pattern" }, sectionPresets { "Delay presets" }, eqButton { "EQ" };
+    void showEq (bool show);
     gt::SectionMeter meter;
     std::unique_ptr<ComboAttachment> modeAttachment, orderAttachment;
     std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;

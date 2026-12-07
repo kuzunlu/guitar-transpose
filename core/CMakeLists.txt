@@ -8,6 +8,7 @@ add_library(tp_core STATIC
     src/LiveEngine.cpp
     src/LoudnessMeter.cpp
     src/OfflineEngine.cpp
+    src/OutputEq.cpp
     src/Modulation.cpp
     src/PassThroughEngine.cpp
     src/ReverbEngine.cpp

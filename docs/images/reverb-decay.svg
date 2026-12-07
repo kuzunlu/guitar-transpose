@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="330" viewBox="0 0 740 330" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+  <rect x="0" y="0" width="740" height="330" rx="10" fill="#ffffff"/>
+
+  <!-- Left: the EQ. Plot x 50..310 = 0..2 s, y 50..210 = 0..-60 dB -->
+  <text x="180" y="28" text-anchor="middle" fill="#1f2328" font-size="15" font-weight="bold">EQ: how loud</text>
+  <g stroke="#d8dee4" stroke-width="1">
+    <line x1="50" y1="50" x2="310" y2="50"/><line x1="50" y1="103" x2="310" y2="103"/><line x1="50" y1="157" x2="310" y2="157"/>
+    <line x1="50" y1="210" x2="310" y2="210"/><line x1="50" y1="50" x2="50" y2="210"/><line x1="180" y1="50" x2="180" y2="210"/>
+    <line x1="310" y1="50" x2="310" y2="210"/>
+  </g>
+  <g fill="#57606a" font-size="11">
+    <text x="44" y="54" text-anchor="end">0</text><text x="44" y="107" text-anchor="end">-20</text>
+    <text x="44" y="161" text-anchor="end">-40</text><text x="44" y="214" text-anchor="end">-60</text>
+    <text x="50" y="226" text-anchor="middle">0</text><text x="180" y="226" text-anchor="middle">1 s</text><text x="310" y="226" text-anchor="middle">2 s</text>
+  </g>
+  <line x1="50" y1="50" x2="310" y2="210" stroke="#8c959f" stroke-width="2" stroke-dasharray="6 4"/>
+  <line x1="50" y1="82" x2="258" y2="210" stroke="#d4a017" stroke-width="3"/>
+  <line x1="56" y1="246" x2="80" y2="246" stroke="#8c959f" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="86" y="250" fill="#57606a" font-size="12">normal</text>
+  <line x1="56" y1="264" x2="80" y2="264" stroke="#d4a017" stroke-width="3"/>
+  <text x="86" y="268" fill="#9a6700" font-size="12">highs cut 12 dB: quieter from the start,</text>
+  <text x="86" y="283" fill="#9a6700" font-size="12">then they fade at the same speed</text>
+  <text x="180" y="304" text-anchor="middle" fill="#1f2328" font-size="12">changes the tone of the whole reverb</text>
+
+  <!-- Right: the Decay Rate EQ. Plot x 420..680 -->
+  <text x="550" y="28" text-anchor="middle" fill="#1f2328" font-size="15" font-weight="bold">Decay Rate EQ: how long</text>
+  <g stroke="#d8dee4" stroke-width="1">
+    <line x1="420" y1="50" x2="680" y2="50"/><line x1="420" y1="103" x2="680" y2="103"/><line x1="420" y1="157" x2="680" y2="157"/>
+    <line x1="420" y1="210" x2="680" y2="210"/><line x1="420" y1="50" x2="420" y2="210"/><line x1="550" y1="50" x2="550" y2="210"/>
+    <line x1="680" y1="50" x2="680" y2="210"/>
+  </g>
+  <g fill="#57606a" font-size="11">
+    <text x="414" y="54" text-anchor="end">0</text><text x="414" y="107" text-anchor="end">-20</text>
+    <text x="414" y="161" text-anchor="end">-40</text><text x="414" y="214" text-anchor="end">-60</text>
+    <text x="420" y="226" text-anchor="middle">0</text><text x="550" y="226" text-anchor="middle">1 s</text><text x="680" y="226" text-anchor="middle">2 s</text>
+  </g>
+  <line x1="420" y1="50" x2="680" y2="210" stroke="#8c959f" stroke-width="2" stroke-dasharray="6 4"/>
+  <line x1="420" y1="50" x2="550" y2="210" stroke="#0969da" stroke-width="3"/>
+  <line x1="420" y1="50" x2="680" y2="130" stroke="#1a7f37" stroke-width="3"/>
+  <line x1="426" y1="246" x2="450" y2="246" stroke="#8c959f" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="456" y="250" fill="#57606a" font-size="12">normal</text>
+  <line x1="426" y1="264" x2="450" y2="264" stroke="#0969da" stroke-width="3"/>
+  <text x="456" y="268" fill="#0969da" font-size="12">highs at 50 %: they ring half as long</text>
+  <line x1="426" y1="282" x2="450" y2="282" stroke="#1a7f37" stroke-width="3"/>
+  <text x="456" y="286" fill="#1a7f37" font-size="12">lows at 200 %: they ring twice as long</text>
+  <text x="550" y="304" text-anchor="middle" fill="#1f2328" font-size="12">every sound starts at its level; only the tail changes</text>
+
+  <text x="370" y="322" text-anchor="middle" fill="#57606a" font-size="12">How the reverb of one loud note fades, at the lows and at the highs</text>
+</svg>

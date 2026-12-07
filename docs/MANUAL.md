@@ -49,7 +49,8 @@ with more room, and gives tips on what to use when.
 **no delay**. Switching on or off fades softly over 20 ms, so it never clicks.
 
 **Changing a value.**
-- Drag a slider. Hold **Shift** while you start dragging to move 10 times finer (also for the mouse wheel).
+- Drag a slider or knob: **right or up** = more, **left or down** = less. Clicking does not make it jump. Hold
+  **Shift** while you start dragging to move 10 times finer (also for the mouse wheel).
 - **Ctrl+click** or **double-click** a slider: back to its default.
 - Click the number box and type a value. You can type `1k` (1000 Hz), a note like `A4` or `C#3+13` (for a
   frequency), `2x` (for a level: +6 dB), or `50%` (the middle of the range).
@@ -298,75 +299,437 @@ summed to mono).
 
 ## 7. Delay
 
-Echoes: from a single slapback to rhythmic patterns, tape and analog sounds, and modulation.
+A delay plays your guitar again a moment later: an **echo**. The echo can come back again and again, each time a
+little quieter: the **repeats**. This tab goes from a single short slapback to rhythmic patterns, old tape and
+analog sounds, and moving, changing echoes.
 
-![The Delay tab: the echoes and the filters at the top, the small tabs in the middle, modulation at the bottom](images/delay.png)
+![The Delay tab with numbered parts](images/delay.png)
 
-**Header:** on/off, **Mode** (Single, Dual, Ping-Pong, Rhythm), **Style** (33 echo sounds: tapes, analog pedals,
-digital units, choruses, radios, distortion, diffusion), **Freeze** (click to switch on, click again to let go),
-**Reverse**, **Tap tempo**, **Order** (Delay then Reverb, or Reverb then Delay), the analyzer, View and Trails.
+1. **The header row**: on/off, Mode, Style, Freeze, Reverse, Tap, the order of Delay and Reverb, the analyzer, EQ,
+   View.
+2. **The echo view**: every echo you hear. Click **Taps** to edit extra echoes instead.
+3. **The filter view**: the six filters on the repeats.
+4. **The small tabs**: Time, Taps, Style, Tone, Effects and Output. The controls below change with them.
+5. **The controls** of the small tab you chose.
+6. **Modulation**: things that move controls by themselves (LFOs, envelopes, MIDI, XY pads).
 
-**The views:**
-- **Echoes**: the input and every repeat. Drag left/right for the time, up/down for the feedback.
-- **Taps** (click Taps): extra echoes inside one delay time; in Rhythm mode they are the pattern. Double-click adds a
-  tap, drag moves it (Shift: off the grid), Ctrl+drag pans it, Alt+click deletes. Right-click: patterns, random,
-  spacing, ramps, pan shapes, pattern files.
-- **Filters**: six filters on the repeats. Drag a dot for frequency and gain; double-click empty space for a new one;
-  Alt+click bypasses; the mouse wheel changes the slope or Q.
+### How a delay works
 
-**The small tabs:**
-- **Time**: time (1 ms ... 4 s) or Sync to the tempo (straight, dotted, triplet; offset 50-200 %), the second time
-  for Dual and Ping-Pong, L/R offset, Feedback (up to 200 %), Cross feedback, Feedback balance, polarity, **Groove**
-  (swing), **Feel** (ahead of or behind the beat), **Accent**, Prime numbers, Mid/Side, and Tape (the pitch bends
-  when the time moves) or Fade time changes with Glide.
-- **Taps**: pattern length and grid, the main tap, a level shape over the taps, and Warp.
-- **Style**: saturation (type, in the loop or once, Drive), Noise, Oversampling (2x-8x, for clean hard drive), Low and
-  High cut, Flutter, Wobble (rate, shape, spread, on the repeats or once), Diffusion (size, before or after).
-- **Tone**: low, mid and high gain of the first echo, and how much each changes on every repeat (darker and darker,
-  thinner and thinner...).
-- **Effects**: Lo-Fi, Dynamics (compress or gate the echoes), **Ducking** (the echoes get quieter while you play),
-  Pitch (up to an octave; mirror, once or on every repeat), filter routing, auto mute of self-oscillation.
-- **Output**: Mix (up to 50 % the guitar stays full; 100 % on a send track), Wet level, Width, Balance, levels and
-  pans.
+![Inside the Delay: the guitar goes into the delay line; what comes out goes once through the "on the way out" stage and the EQ to the Mix, and also round the loop back into the line; the dry guitar goes round everything to the Mix](images/delay-flow.svg)
 
-**Modulation** (the panel at the bottom): add a source with **+** (4 XLFOs, which are LFOs or step sequencers; 2
-envelopes; 2 envelope followers; 2 MIDI sources; 6 XY pads), then **drag its dot onto any control** of the Delay or the
-Reverb. A modulated control shows a dot by its name; click the name to see its slots, right-click to add or remove.
-Each slot has an Amount (-100 ... 100 %). Up to 24 slots.
+- The **delay line** holds the sound for the **Time** you set, then lets it out: that is the first echo.
+- Part of what comes out goes **back into the line**: that is the **feedback**. It comes out again one Time later
+  (the second repeat), goes back in again, and so on. **Feedback** sets how much goes back: 0 % = one echo only,
+  50 % = each repeat half as loud, 100 % = the repeats never fade.
+- On its way back, every repeat passes **the loop**: the Style (tape, analog...), the Tone EQ, the filters, Pitch and
+  Diffusion. Because a repeat goes round again and again, the loop changes it **a little more every time**. That is
+  why tape echoes get darker and darker: the High cut takes a little more off on every pass.
+- Some effects can also work **once, on the way out** instead ("Pitch after", "Diffusion after", and the EQ):
+  then every echo gets the same treatment, and the repeats do not change more and more.
+- Your **dry guitar** never goes through any of this. Only **Mix** and the Input/Output levels touch it.
+
+### Quick start
+
+1. Tick **Delay**.
+2. Pick a **Style**. *Clean Digital* for clear echoes, *Studio Tape* or *Bucket Brigade* for warm ones.
+3. On the **Time** tab, set **Sync** to *1/4* (one echo per beat) or *1/8* with Note *Dotted* (the popular "dotted
+   eighth" rhythm). Or leave Sync Off and set **Time** in milliseconds.
+4. Set **Feedback** to 25-40 % for a few repeats.
+5. On the **Output** tab, set **Mix** to 20-35 %. Higher, and the echoes start to cover your playing.
+
+### The header row
+
+| Control | What it does |
+|---|---|
+| **Delay** | On/off. Off, it uses no CPU. Switched on again, it starts empty. |
+| **Mode** | **Single**: one echo time. **Dual**: each side (left, right) has its own time. **Ping-Pong**: the echoes jump between left and right. **Rhythm**: a pattern of echoes that you draw (see Taps). |
+| **Style** | The sound of the echoes: 33 styles (see the table below). A style sets the Style and Tone tabs. Change those afterwards to make your own. |
+| **Freeze** | Click: no new sound goes in, and what is in the delay repeats forever. Click again to let go. Play over the frozen loop. |
+| **Reverse** | Every echo plays backwards. |
+| **Tap** | Click it a few times in time with the song: the delay time follows your clicks (when Sync is Off). |
+| **Order** | *Delay, then Reverb*: the echoes go into the room (the usual choice). *Reverb, then Delay*: the room itself is repeated. |
+| **Analyzer** | The spectrum in the filter view: *Post* (what comes out), *Pre+Post* (also what goes in, dim), *Off*. |
+| **EQ** | Shows the echoes' EQ in place of the echo and filter views (see [EQ](#eq-the-eq-button)). Click again to go back. |
+| **View** | Off: the views stop drawing and measuring, so they use no CPU. |
+| **Delay presets** (by the small tabs) | Saves or loads only the Delay's settings, with its modulation. |
+
+### The views
+
+**Echoes** (left, normal). The input on the far left, then every repeat as a bar: the left side above the middle
+line, the right side below it. A bar lights up when the sound it repeats passes by.
+- **Drag** left/right: the time. Drag up/down: the feedback.
+
+**Taps** (click **Taps**). Taps are **extra echoes inside one delay time**. The main echo is the bar at 100 %
+(the end). A tap at 50 % is an extra echo halfway to it. Taps are repeated by the feedback together with the main
+echo, so a few taps make a rhythm that keeps going. In **Rhythm** mode the taps *are* the pattern.
+- **Double-click**: a new tap. **Drag**: where it is (left/right) and how loud (up/down). Shift: off the grid.
+- **Ctrl+drag** left/right: its pan. **Alt+click**: delete it. Ctrl+click or drag a rectangle: select several.
+- **Pattern** button (or right-click): ready patterns, random, space evenly, ramps, pan shapes, repeats, and pattern
+  files (save and load your own).
+
+**Filters** (right). The curve of the six filters, over the spectrum.
+- **Drag a dot**: frequency and gain (for low/high/band pass: the resonance). Shift: finer. Alt: one direction only.
+- **Ctrl+drag**: up/down = Q (how narrow), left/right = pan (the left and right lines get different frequencies).
+- **Mouse wheel**: the slope or Q. Ctrl+wheel: the gain.
+- **Double-click** empty space (or drag the curve): a new filter. Near the left edge: a high pass. Near the right
+  edge: a low pass. At the bottom: a notch.
+- **Double-click a dot**: type its values. **Alt+click**: bypass. **Right-click**: every option.
+
+### Time tab
+
+| Control | What it does |
+|---|---|
+| **Time** | The delay time, 1 ms to 4 s. A guide: 0-10 ms = flanging, 10-50 ms = chorus and doubling, 80-200 ms = slapback, 250 ms and up = clear echoes. In Dual and Ping-Pong mode this is the left line (or the "ping"). |
+| **Sync** | Locks the time to the song's tempo: a note value from 1/64 to 2 bars. *Off* = use Time in ms. |
+| **Note** | Straight, **dotted** (1.5 times as long) or **triplet** (2/3 as long). |
+| **Offset** | Stretches the synced time from 50 to 200 %, so the echoes land a little ahead of or behind the beat. |
+| **Link times** | The second time follows the first. |
+| **Time 2 / Sync 2 / Note 2** | The second time: the right line in Dual mode, the "pong" in Ping-Pong mode. |
+| **L/R offset** | Single and Rhythm mode: the right side comes a little later (or the left, with negative values), up to 50 ms. A few ms makes the echo wider; more makes it loose. |
+| **Ping starts right** | Ping-Pong: the first echo on the right instead of the left. |
+| **Feedback** | How much of each echo comes back as the next repeat: 0 % = one echo, 100 % = the repeats never fade. |
+| **Cross** | Where the repeats go. 0 %: each side repeats itself. 50 %: both sides share. 100 %: each side feeds the other (they swap sides on every repeat). |
+| **FB balance** | More repeats on the left side (negative) or the right side (positive). |
+| **Invert left / right** | Flips the polarity of that side's feedback: hollow, phasey repeats. |
+| **Groove** | Every second repeat a little early (shuffle, to the left) or late (swing, to the right), up to a triplet feel. |
+| **Feel** | All echoes ahead of the beat (rushing, left) or behind it (laid back, right), up to 50 ms. |
+| **Accent** | Repeats take turns loud and soft. Right: the 1st, 3rd, 5th... are louder. Left: the 2nd, 4th... |
+| **Prime numbers** | Nudges the times a little so the repeats never ring at one pitch. Good with short times, chorus, flanging and reverb-like sounds. |
+| **Channels** | *Left/Right* (normal), or *Mid/Side*: the middle of the stereo sound goes through the first line and the sides through the second. |
+| **Time change** | What happens when you move the time while it plays. **Tape**: the pitch bends, like a tape echo speeding up or slowing down. **Fade**: a short crossfade, no bend. |
+| **Glide** | Tape: how long a time change takes. Slow = a long, swooping pitch bend. |
+
+### Taps tab
+
+| Control | What it does |
+|---|---|
+| **Length** | Rhythm mode with Sync: the pattern is 1 to 8 beats long. |
+| **Grid** | The grid the taps snap to in the tap view (hold Shift while dragging to turn snapping off). |
+| **Main tap / Main level / Main pan** | The line's own echo (the bar at 100 %): on/off, how loud, and where in the stereo picture. Turn it off to hear only your taps. |
+| **Shape / Shape amt** | A level curve over all the taps: decay (each quieter), rise (each louder), swell, dip, or a cluster of peaks. The amount says how strongly. |
+| **Warp** | Pushes the taps together towards the start (left) or the end (right) of the pattern: speeding up or slowing down rhythms. |
+
+### Style tab
+
+These are the controls that give a style its sound. Choosing a style sets them; change them freely.
+
+| Control | What it does |
+|---|---|
+| **Saturation** | The kind of grit: Clean, Tape, Warm (tube), Pump, Dirt, and four limiters (Hard, Soft, Warm, Bright). A limiter keeps very high feedback under control. |
+| **Loop sat** | Saturation on every repeat: the repeats get warmer and more squashed as they go round. |
+| **Output sat** | Saturation once, on the echoes coming out. |
+| **Drive** | How hard the echoes hit the saturation. The level stays about the same; the grit changes. |
+| **Noise** | Hiss on every repeat, like tape or an old analog delay. |
+| **Oversampling** | Off, 2x, 4x, 8x. Only matters with hard drive: it stops harsh, out-of-tune overtones. Costs CPU; leave it off unless you hear harshness. |
+| **Low cut** | Takes lows off every repeat: the repeats get thinner as they go. Keeps the low end clean. |
+| **High cut** | Takes highs off every repeat: the repeats get darker, like analog and tape echoes. Keeps the echoes behind your playing. |
+| **Flutter** | Fast, small, random pitch wobble (tape flutter). |
+| **Diffusion / Diff. size** | Blurs each echo. Short times turn into a room, long times into a plate or hall. Size: small = subtle, large = more like a reverb. Too much rings metallic. |
+| **Wobble / Wobble rate / Wobble shape** | Slow pitch movement, like the "wow" of a tape machine: how deep, how fast, and the shape (triangle, sine, square, smooth random, random steps). A lot of it mangles the sound on purpose. |
+| **Spread** | Left: each line wobbles at its own speed. Right: the same speed but opposite (left goes up while right goes down): a chorus. |
+| **Wobble repeats** | The wobble is in the loop: it builds up on every repeat. |
+| **Wobble output** | The echoes coming out wobble once (vibrato or chorus on the echoes). |
+| **Diffusion after** | On: every echo blurred the same. Off: in the loop, every repeat blurrier. |
+
+**The 33 styles:**
+
+| Style | What it sounds like |
+|---|---|
+| Clean Digital | Clean, clear repeats that sound like the input. |
+| Master Tape | High-end tape at full speed: smooth, a little compression, saturates nicely. |
+| Studio Tape | Tracking tape at half speed: softer highs that darken with every repeat. |
+| Tape Echo | A solid-state tape echo box: present mids, gentle wow and flutter. |
+| Space Tape | A multi-head tape echo: warm and gritty, good for dub, howls at high feedback. |
+| Modern Tape | A modern tape echo: lots of high mids and grit. |
+| Worn Cassette | Cheap tape: bright, very compressed, wobbly. |
+| Bucket Brigade | The classic analog guitar pedal: warm, punchy but clean. |
+| Chorus Echo | A dark analog echo with chorus on the repeats. |
+| Oil Can | An oil-can echo: dark, warbling and wavering. |
+| Drum Echo | A magnetic drum echo: warbly and compressed. |
+| Rack Analog | A 70s/80s rack analog delay: warm and lightly distorted. |
+| 80s Digital | An early studio digital delay: compressed, warm and full. |
+| Digital Chorus | The 80s chorus: present and clear, a little grainy. |
+| Analog Chorus | A warm all-round chorus. |
+| Ensemble | A rich, slow, very wide chorus ensemble. |
+| Vibrato | True pitch vibrato on the echoes. |
+| Saturated | Strong tape distortion. |
+| Fat | Very warm, distorted echoes: a thick bed around the guitar. |
+| Telephone | A narrow telephone sound. |
+| AM Radio | The squashed, mid-only sound of AM radio. |
+| Morning DJ | Very compressed and loud. |
+| Shortwave | A far-away radio: very narrow, wavering, noisy. |
+| Transmitter | A CB radio: distorted and resonant in the mids. |
+| Distressed | Heavily compressed and distorted echoes. |
+| Limited | A built-in limiter: good with very high feedback. |
+| Distorted | Distortion, and lots of it. |
+| Squashed Bands | An odd multi-band squash: scooped mids. |
+| Ambient | Distortion and diffusion together: for long feedback and solo lines. |
+| Diffused | Every repeat blurs more: reverb-like echoes. |
+| Splattered | Short, bright, dense smears. |
+| Verbed | Echoes with a cheap reverb after them. |
+| Lo-Fi Digital | A cheap early digital delay: grainy and gritty. |
+
+### Tone tab
+
+A three-band EQ for the repeats. **Gain** shapes the **first** echo. **Decay** changes that band **again on every
+repeat**, so it adds up: with a High decay of -2 dB, the 5th repeat has gone round 4 more times, so its highs are
+8 dB lower than the first echo's.
+
+| Control | What it does |
+|---|---|
+| **Low freq / Low gain / Low decay** | A low shelf: its frequency, how much the first echo's lows go up or down, and how much more on each repeat (negative = thinner and thinner, positive = fuller). |
+| **Mid freq / Mid gain / Mid decay / Mid Q** | A bell in the mids: frequency, gain on the first echo, change per repeat, and width (Q: high = narrow). |
+| **High freq / High gain / High decay** | A high shelf: negative decay = darker and darker (the classic analog sound), positive = brighter. |
+
+### Effects tab
+
+| Control | What it does |
+|---|---|
+| **Lo-Fi** | Lower sample rate and fewer bits on every repeat: from a little grit to total destruction. |
+| **Dynamics** | Right: compresses the echoes (up to heavy pumping). Left: a gate that cuts the quiet ends of the echoes. |
+| **Ducking** | The echoes get quieter **while you play** and come up in the gaps. Lets you use lots of delay without blurring fast playing. Up to 24 dB. |
+| **Duck release** | How fast the echoes come back up after you stop playing. |
+| **Pitch** | Shifts the echoes up to an octave down or up. In the loop, every repeat climbs (or falls) again: a staircase of pitches. While Pitch is on, times are at least 45 ms. |
+| **Mirror right** | The right side shifts the other way. A small shift (like 0.1) gives a wide chorus. |
+| **Pitch after** | On: the shift happens once, on the way out. Off: in the loop, again on every repeat. |
+| **Filter routing** | How the six filters connect. *Serial*: one after the other. *Parallel*: side by side, mixed. *Per channel*: filters 1, 3, 5 on the left line and 2, 4, 6 on the right. |
+| **Auto mute** | Resonant filters can ring by themselves (self-oscillation). With Auto mute, they calm down after a second of silence at the input. |
+
+### Output tab
+
+| Control | What it does |
+|---|---|
+| **Mix** | The echoes against your dry guitar. Up to 50 % the guitar stays at full level and only the echoes come up; above 50 % the guitar gets quieter. Use 100 % when the plugin sits on a send/return track. |
+| **Wet level** | The level of the echoes alone. |
+| **Width** | 0 %: mono echoes. 100 %: normal. Above 100 %: extra wide. |
+| **Balance** | The echoes louder on the left or the right. |
+| **Input / Input pan** | The level and left/right balance going into the section (the dry guitar too). |
+| **Output / Output pan** | The level and balance coming out of the section. |
+| **Trails** | When the Delay is switched off (or the plugin bypassed), the echoes ring out instead of stopping. |
+
+### EQ (the EQ button)
+
+![The Delay with the EQ button on: a low cut, a dip, a lift on the right side and a high cut, over the spectrum of the echoes](images/delay-eq.png)
+
+Click **EQ** in the header: the EQ takes the place of the echo and filter views; click again to go back. It is a
+full parametric EQ on the **echoes only**, as they come out. Your dry guitar is never touched. Use it to fit the
+echoes into the mix: cut the lows so they do not muddy the bass, dip the range where your guitar sits so the echoes
+stay behind it, or roll off the highs.
+
+- Up to **8 bands**. Every band starts off: **double-click** to add one. Near the left or right edge you get a low or
+  high cut, elsewhere a bell.
+- **Drag a dot**: frequency (left/right) and gain (up/down). Shift: finer. **Mouse wheel**: Q (how narrow).
+- **Alt+click**: bypass a band. **Right-click**: its type (bell, low/high shelf, low/high cut 6 to 96 dB/oct, notch,
+  band pass, tilt shelf, all pass, brickwall cuts), slope, placement (Stereo, Left, Right, Mid, Side) and Remove.
+- Behind the curves: the spectrum of the echoes, after the EQ.
+- Unlike the filters (which work in the loop), this EQ works **once**: every echo gets the same shape.
+- The Reverb has the same EQ, behind the same button, in the same place.
+
+### Modulation
+
+Modulation makes controls move by themselves: a filter that sweeps, a delay time that wobbles, echoes that swell
+when you play hard. It has two parts: **sources** (what moves) and **slots** (what they move, and how much).
+
+1. Click **+** and choose a source.
+2. **Drag the source's dot onto any control** of the Delay or the Reverb. That makes a slot.
+3. Set the slot's **Amount** (-100 ... 100 % of the control's range). A modulated control shows a dot by its name;
+   click the name to see its slots, right-click it to add or remove modulation.
+
+| Source | What it is |
+|---|---|
+| **XLFO** (up to 4) | A movement that repeats: an LFO or a 1-16 step sequencer. Draw the steps; right-click them for curves, glide and random. |
+| **Envelope** (up to 2) | A shape that starts when you play (or on a MIDI note): delay, attack, decay, sustain, hold, release. |
+| **Envelope follower** (up to 2) | Follows how loud you play: play harder, the control moves further. |
+| **MIDI** (up to 2) | Velocity, pitch bend, mod wheel, aftertouch, or any controller (CC). |
+| **XY pad** (up to 6) | A dot you drag by hand (or automate, or MIDI-learn): moves two things at once. |
+
+**XLFO controls:** **Rate** (speed in Hz when not synced), **Sync** (one cycle = a note length of the song),
+**Offset** (stretches a synced cycle: 1.5 = dotted, 0.67 = triplet), **Balance** (first half of the steps shorter
+or longer), **Phase** (where the cycle starts), **Glide** (hard steps ... smooth), **MIDI** (Retrigger: each note
+restarts it; Legato: only the first note of a phrase), **Steps** (1-16), **Snap** (steps on semitones: on Pitch at
+100 % it plays notes, like an arpeggiator).
+
+**Envelope controls:** **Trigger** (your playing above the **Threshold**, or MIDI notes), **Delay**, **Attack**,
+**Decay**, **Sustain**, **Hold**, **Release**, the three **curves** (fast or slow start), and **Neutral** (0 at the
+sustain level: the attack goes above it, the release below).
+
+**Envelope follower controls:** **Attack** and **Release** (how fast it follows), **Gain** (makes it react to
+quieter playing), **Mode** (*Envelope* = the level, *Transient* = only the picks).
+
+**MIDI controls:** **Input** (what moves it), **CC** (which controller, with Input = Controller; 64 = sustain pedal),
+**Response** (the curve from the MIDI value to the movement).
+
+**Slots:** each has on/off, **Amount**, the **target** (click to choose another control), **Invert** and remove.
+**All slots** shows every source's slots; **+ Slot** adds one for the selected source; **XY only** hides everything
+but the XY pads. Up to 24 slots.
+
+### Recipes
+
+| Sound | Settings |
+|---|---|
+| **Slapback** (rockabilly, country) | Single, Sync Off, Time 100-140 ms, Feedback 0-10 %, Mix 25 %. |
+| **Dotted eighth** | Sync 1/8, Note Dotted, Feedback 30-40 %, Mix 25-35 %. Play eighth notes and the echoes fill the sixteenths. |
+| **Wide stereo echo** | Ping-Pong, Sync 1/4 and Sync 2 1/8, Feedback 35 %. |
+| **Ambient wash** | Time 600-800 ms, Feedback 60-75 %, Diffusion 40-60 %, High cut 4-6 kHz, Ducking 40 %. |
+| **Dub** | Space Tape, Feedback 85-95 %, Time change Tape; move Time while it plays for pitch swoops. |
+| **Chorus** | Analog Chorus or Ensemble, Mix 40-50 %. |
+| **Echoes that stay out of the way** | Ducking 30-50 %, and in the EQ a low cut at 150 Hz and a dip of -3 dB around 1-2 kHz. |
 
 ---
 
 ## 8. Reverb
 
-The room your guitar plays in: from a small ambience to a cathedral, with EQs for how long and how bright it rings.
+A reverb is the sound of a room. When you play in a real room, your sound bounces off the walls, the floor and the
+ceiling, thousands of times, and those reflections reach your ears a little later and a little quieter. That cloud
+of reflections that rings on after each note is the reverb. A small room rings briefly; a church rings for
+seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus springs, plates and shimmer.
 
-![The Reverb tab: the blue Decay Rate EQ and the yellow Post EQ over the spectrum, the controls below](images/reverb.png)
+![The Reverb tab with numbered parts](images/reverb.png)
 
-**Styles:** **Modern** (natural rooms and halls), **Vintage** (early digital reverbs, always moving a little),
-**Plate** (fast, dense, bright), **Chamber** (a hard-walled echo chamber), **Spring** (the spring tank of a guitar amp,
-with its "drip"), **Shimmer** (a big hall whose tail climbs in pitch).
+1. **The header row**: on/off, Style, Freeze, Auto Gate, Trails, Presets, Piano, EQ, View.
+2. **The view**: how long the reverb rings at each pitch, the Decay Rate EQ, and the live spectrum.
+3. **The EQ button**: shows the reverb's EQ in place of the view.
+4. **The controls**, in four columns: the room (Space, Decay, Predelay), the sound (Character ... Width), mix and
+   dynamics (Mix, Ducking, Gate), and levels.
+
+### How a reverb works
+
+- The first reflections arrive a few milliseconds after your note: the **early reflections**. They tell your ear
+  how big the room is and how far away you stand. **Distance** and **Character** shape them.
+- Then the reflections pile up into a smooth wash that slowly fades: the **tail**. **Space** and **Decay** set how
+  long it rings.
+- In a real room, the highs die out faster than the lows (air and soft surfaces swallow them). **Brightness** sets
+  how fast the highs fade, and the **Decay Rate EQ** lets you set the ring time of any range of pitches.
+- **Predelay** is a short gap before the reverb starts. It keeps your playing clear in front, with the room behind it.
+- The reverb only adds the room. Your **dry guitar** stays as it is; **Mix** sets how much room you hear.
+
+### Quick start
+
+1. Tick **Reverb**.
+2. Choose a **Style**: *Modern* for natural rooms, *Plate* for a classic studio sound, *Spring* for an amp's spring
+   reverb.
+3. Set **Space**: 20-35 for a room, 45-60 for a hall, 70+ for huge spaces. Click the word **Space** to pick a room
+   from a list.
+4. Set **Mix** to 15-30 %. More, and your guitar moves further back into the room.
+5. If the reverb blurs fast playing, add **Ducking** (30-50 %) or a little **Predelay** (20-40 ms).
+
+### The header row
 
 | Control | What it does |
 |---|---|
-| **Space** | The size of the room and how long it rings, together: 0.2 s (small ambience) to 10 s (cathedral). Click the word **Space** for rooms to jump to. |
-| **Decay** | Rings shorter or longer than Space sets (25 ... 400 %). |
-| **Predelay** | The gap before the reverb starts (also synced to the tempo). A little keeps the guitar clear in front. |
-| **Character / Thickness / Distance / Brightness / Width** | Movement and early reflections; density; how far away the guitar sits; how fast the highs die out; stereo width. |
-| **Mix** | Reverb against the dry guitar. 100 % on a send track. |
-| **Ducking** | The reverb gets quieter while you play and blooms in the gaps. |
-| **Auto Gate / Gate hold** | Cuts the reverb after the playing stops (good on tight rhythm parts). |
-| **Freeze** | Holds the tail forever and lets no new sound in. Click again to let it go. |
-| **Shimmer / Shim. pitch** | Shimmer style: how much of the tail climbs, and by how much (+12 = an octave). |
-| **Input / Output** | Levels (Alt+drag one: the other moves the opposite way, so the loudness stays). |
+| **Reverb** | On/off. Off, it uses no CPU. Switched on again, it starts with an empty room. |
+| **Style** | The kind of reverb (see below). |
+| **Freeze** | Click: the tail holds forever and no new sound goes in. Play over the frozen pad. Click again to let it go. Character, Brightness, Ducking and Auto Gate still work while frozen. |
+| **Auto Gate** | Cuts the reverb off after you stop playing (after the **Gate hold** time), like the gated reverb on 80s drums. It finds its level by itself. Good on tight rhythm parts. |
+| **Trails** | When the Reverb is switched off (or the plugin bypassed), the room rings out instead of stopping. |
+| **Presets** | Saves or loads only the Reverb's settings. |
+| **Piano** | Shows a keyboard under the view. While it shows, bands you drag snap to notes. |
+| **EQ** | Shows the reverb's EQ in place of the view (see [EQ](#eq-the-eq-button)). Click again to go back. |
+| **View** | Off: the view stops drawing and measuring, so it uses no CPU. |
 
-**The view:** the spectrum coming out (Pre+Post also shows what goes in), how long the reverb rings at each frequency,
-the blue **Decay Rate EQ** (makes the reverb ring longer or shorter around a frequency) and the yellow **Post EQ**
-(the tone of the reverb). Choose which EQ to edit with the buttons above the view. Double-click to add a band, drag
-to move it, the mouse wheel for width, right-click for more. **Piano** shows a keyboard and makes dragged bands snap to
-notes.
+### Styles
 
-**Impulse responses:** drop a WAV or AIFF impulse response of a real room on the window (or use Import IR in the
-preset list). The reverb is set to sound like it, as normal settings you can still change.
+| Style | What it sounds like | Good for |
+|---|---|---|
+| **Modern** | Natural, realistic rooms and halls, from a small ambience to a cathedral. | Anything; the safe choice. |
+| **Vintage** | The early digital reverbs: always moving a little, strongest in big spaces with long decays. | Lush, 80s-style leads and clean parts. |
+| **Plate** | A metal plate reverb: dense from the first moment, bright and slightly metallic. | A classic studio sound on guitar and vocals. |
+| **Chamber** | A hard-walled echo chamber: dense and smooth, with strong early reflections. | Warm, vintage depth. |
+| **Spring** | The spring tank of a guitar amp: every pick comes back as a "drip" (a chirp). Distance softens it. | Surf, rockabilly, clean amp tones. |
+| **Shimmer** | A big hall whose tail climbs in pitch, an octave or more. | Ambient pads and swells. |
+
+### The controls
+
+**The room (first column)**
+
+| Control | What it does |
+|---|---|
+| **Space** | The size of the room and how long it rings, together: from a small ambience (0.2 s) to a cathedral (10 s). Click the word **Space** for a list of rooms: small ambience, small room, room, studio, chamber, hall, large hall, church, cathedral. |
+| **Decay** | Rings shorter or longer than Space sets: 25 % (a quarter as long) to 400 % (four times as long), without changing the room size. A small room with a long decay sounds unreal on purpose. |
+| **Predelay** | The gap before the reverb starts, 0-500 ms. 10-40 ms keeps the attack of your notes clear. |
+| **Pre sync / Pre offset** | Locks the predelay to the song tempo (1/4 ... 1/32). The offset stretches it: 150 % = dotted, 67 % = triplet. |
+
+**The sound (second column)**
+
+| Control | What it does |
+|---|---|
+| **Character** | 0 %: clean and still. 50 %: some movement and stronger early reflections. 100 %: lush and chorus-like. |
+| **Thickness** | Low: airy and sparse, you can hear single reflections. High: dense and thick, with a little saturation. |
+| **Distance** | How far your guitar is from you in the room. Close: clear early reflections, the room feels near. Far: the reverb builds up slowly and the tail is softer. |
+| **Brightness** | How fast the highs die out. Low: dark and warm, the reverb stays behind your playing. High: bright and open. |
+| **Width** | 0 %: mono. 50 %: both sides hear both inputs. 100 %: left and right stay apart. Above 100 %: extra wide. |
+
+**Mix and dynamics (third column)**
+
+| Control | What it does |
+|---|---|
+| **Mix** | How much reverb against your dry guitar. 100 % when the plugin sits on a send/return track. |
+| **Ducking** | The reverb gets quieter while you play and blooms in the gaps, so fast parts stay clear. Up to 24 dB. |
+| **Gate hold / Gate sync** | How long the Auto Gate stays open after you stop playing, in ms or locked to the tempo. |
+| **Shimmer / Shim. pitch** | Shimmer style only: how much of the tail is pitched and fed back in (so it climbs higher and higher), and by how much: +12 = an octave, +7 = a fifth, -12 = an octave down. |
+
+**Levels (fourth column)**
+
+| Control | What it does |
+|---|---|
+| **Input / Input pan** | The level and left/right balance going into the section. |
+| **Output / Output pan** | The level and balance coming out. **Alt+drag** Input or Output: the other one moves the opposite way, so the overall loudness stays the same (drive the reverb harder without getting louder). |
+
+### The view and the Decay Rate EQ
+
+- **The soft shape** shows how long the reverb rings at each pitch (low pitches on the left, high on the right).
+  Higher = longer. The text in the corner gives the ring time at 1 kHz.
+- **The white line** is the spectrum of the sound coming out, live. Choose **Analyzer**: *Post* (what comes out),
+  *Pre+Post* (also what goes in, dim, so you see what the reverb adds), or *Off*.
+- **The blue line is the Decay Rate EQ.** It does not change how loud a pitch is; it changes **how long it rings**.
+  100 % = as Space and Decay set. Above = longer, below = shorter. Six bands: bell, low shelf, high shelf and notch
+  (a notch makes a narrow range ring very short, for example a boomy note of your guitar).
+
+![Left: the EQ makes the highs quieter from the start, and they fade at the same speed. Right: the Decay Rate EQ leaves every sound at its level but makes the highs ring half as long and the lows twice as long](images/reverb-decay.svg)
+
+**Which one do I use?** If the reverb sounds too bright or too boomy all the time, use the **EQ**. If it sounds fine
+at first but the tail turns muddy or hissy, use the **Decay Rate EQ**: make the lows (or highs) ring shorter.
+
+**Working with the bands:**
+- **Double-click** empty space (or drag the line itself): a new band. At the bottom: a notch.
+- **Drag a dot**: frequency (left/right) and ring time (up/down). Shift: finer. Alt: one direction only. Ctrl: width.
+- **Mouse wheel** on a dot: width (Q). **Double-click a dot**: type its values. **Alt+click**: bypass.
+- **Ctrl+Alt+click**: the next shape. **Ctrl+click** or drag a rectangle: select several, then drag them together
+  or press Delete. **Right-click** a dot: all its options.
+
+### EQ (the EQ button)
+
+![The Reverb's EQ: a low cut at 200 Hz and a wide dip around 1.5 kHz over the spectrum of the reverb](images/reverb-eq.png)
+
+A full parametric EQ on the **reverb sound only**. Your dry guitar is never touched. Use it to shape the tone of the
+room: cut the lows so the reverb does not muddy the mix, dip the range where your guitar sits so the room stays
+behind it, or roll off the highs for a darker room.
+
+- Up to **8 bands**, all off at first: **double-click** to add one (near the left or right edge: a low or high cut).
+- **Drag a dot**: frequency and gain. Shift: finer. **Mouse wheel**: Q (how narrow). **Alt+click**: bypass.
+- **Right-click**: the type (bell, low/high shelf, low/high cut from 6 to 96 dB/oct, notch, band pass, tilt shelf,
+  all pass, brickwall cuts), slope, placement (Stereo, Left, Right, Mid, Side) and Remove.
+- Behind the curves: the spectrum of the reverb, after the EQ.
+- The Delay tab's modulation can move the bands' frequency, gain and Q.
+
+Projects and presets from before 0.5.2 had a "Post EQ" here; its bands open in this EQ with the same settings.
+
+### Impulse responses
+
+An impulse response is a recording of how a real room (or a hardware reverb) answers one click. Drop a WAV or AIFF
+impulse response on the window (or use **Import IR** in the preset list): the reverb sets its own controls so it
+sounds like that room, including the Decay Rate EQ and the EQ. They stay normal settings you can change.
+
+### Recipes
+
+| Sound | Settings |
+|---|---|
+| **A little air** (always on) | Modern, Space 20-25, Mix 10-15 %, Brightness 50. |
+| **Clean ballad** | Plate or Modern, Space 45-55, Predelay 30 ms, Mix 20-25 %, EQ low cut at 200 Hz. |
+| **Surf** | Spring, Space 35-45, Mix 30-40 %, Distance low for more drip. |
+| **Big lead that stays clear** | Modern, Space 60-70, Predelay 1/16 synced, Ducking 40 %, Mix 25 %. |
+| **Ambient pad** | Shimmer, Space 80+, Shimmer 40-60 %, Shim. pitch +12, Mix 40 %, Freeze to hold a chord. |
+| **Tight rhythm** | Chamber, Space 30, Auto Gate on, Gate hold 1/8 synced. |
 
 ---
 

@@ -82,8 +82,8 @@ void irCheck (TransposeProcessor& proc, const juce::File& outDir)
         std::printf ("  %5.0f Hz: original %.2f s, imported %.2f s\n", f, tp::ReverbEngine::targetDecay (original, f),
                      tp::ReverbEngine::targetDecay (got, f));
     for (int b = 0; b < 6; ++b)
-        std::printf ("  post band %d: %s %.0f Hz %+.1f dB\n", b + 1, got.postEq[(size_t) b].enabled ? "on " : "off",
-                     got.postEq[(size_t) b].freq, got.postEq[(size_t) b].gainDb);
+        std::printf ("  EQ band %d: %s %.0f Hz %+.1f dB\n", b + 1, got.outputEq[(size_t) b].enabled ? "on " : "off",
+                     got.outputEq[(size_t) b].freq, got.outputEq[(size_t) b].gainDb);
 
     juce::AudioBuffer<float> sweep (2, (int) (fs * 4));
     for (int i = 0; i < sweep.getNumSamples(); ++i)
@@ -117,6 +117,19 @@ juce::Button* findButton (juce::Component* root, const juce::String& text)
         if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->getButtonText() == text)
             return b;
         if (auto* b = findButton (c, text))
+            return b;
+    }
+    return nullptr;
+}
+
+// A button on the tab that shows (the Delay and the Reverb both have an "EQ" button).
+juce::Button* findShowingButton (juce::Component* root, const juce::String& text)
+{
+    for (auto* c : root->getChildren())
+    {
+        if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->isShowing() && b->getButtonText() == text)
+            return b;
+        if (auto* b = findShowingButton (c, text))
             return b;
     }
     return nullptr;
@@ -181,25 +194,18 @@ int main (int argc, char* argv[])
     set (proc, "rvDk1Factor", 160.0f);
     set (proc, "rvDk4On", 1.0f);
     set (proc, "rvDk4Factor", 50.0f);
-    set (proc, "rvEq1On", 1.0f);
-    set (proc, "rvEq1Freq", 120.0f);
-    set (proc, "rvEq1Slope", 3.0f);
-    set (proc, "rvEq3On", 1.0f);
-    set (proc, "rvEq3Gain", 4.0f);
-    set (proc, "rvEq6On", 1.0f);
-    set (proc, "rvEq6Freq", 9000.0f);
     if (auto* tabs = findTabs (editor.get()))
         tabs->setCurrentTabIndex (MainView::tabReverb);
     shoot (proc, *editor, outDir.getChildFile ("reverb.png"));
 
-    // Spring style, Post EQ band 3 bypassed
+    // Spring style, Decay EQ band 4 bypassed
     set (proc, "rvStyle", 4.0f);
-    set (proc, "rvEq3Byp", 1.0f);
+    set (proc, "rvDk4Byp", 1.0f);
     shoot (proc, *editor, outDir.getChildFile ("reverb-spring.png"));
 
     // the Delay tab: Space Tape style, two filters, an XLFO moving filter 2
     set (proc, "rvStyle", 0.0f);
-    set (proc, "rvEq3Byp", 0.0f);
+    set (proc, "rvDk4Byp", 0.0f);
     set (proc, "delayOn", 1.0f);
     set (proc, "dlMix", 40.0f);
     set (proc, "dlFeedback", 55.0f);
@@ -305,6 +311,51 @@ int main (int argc, char* argv[])
         b->triggerClick();
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("compressor-sidechain.png"));
+
+    // the Delay's EQ: a low cut, a dip, a lift on one side and a high cut
+    set (proc, "compOn", 0.0f);
+    set (proc, "delayOn", 1.0f);
+    set (proc, "dlMode", 2.0f);
+    set (proc, "dlTime", 375.0f);
+    const std::tuple<int, int, float, float, int> delayBands[] = { { 1, 3, 120.0f, 0.0f, 0 }, { 3, 0, 500.0f, -6.0f, 0 },
+                                                                   { 5, 0, 3000.0f, 5.0f, 2 }, { 8, 4, 7000.0f, 0.0f, 0 } };
+    for (const auto& [band, type, freq, gain, place] : delayBands)
+    {
+        const juce::String n = "dlOq" + juce::String (band);
+        set (proc, n + "On", 1.0f);
+        set (proc, n + "Type", (float) type);
+        set (proc, n + "Freq", freq);
+        set (proc, n + "Gain", gain);
+        set (proc, n + "Place", (float) place);
+    }
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (MainView::tabDelay);
+    pump (50);   // the tab switches a moment later
+    if (auto* b = findShowingButton (editor.get(), "EQ"))
+        b->triggerClick();
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("delay-eq.png"));
+    if (auto* b = findShowingButton (editor.get(), "EQ"))   // back to the echo and filter views
+        b->triggerClick();
+
+    // the Reverb's EQ: a low cut and a wide dip
+    set (proc, "delayOn", 0.0f);
+    set (proc, "reverbOn", 1.0f);
+    set (proc, "rvOq1On", 1.0f);
+    set (proc, "rvOq1Type", 3.0f);
+    set (proc, "rvOq1Freq", 200.0f);
+    set (proc, "rvOq1Slope", 3.0f);
+    set (proc, "rvOq4On", 1.0f);
+    set (proc, "rvOq4Freq", 1500.0f);
+    set (proc, "rvOq4Gain", -5.0f);
+    set (proc, "rvOq4Q", 0.5f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (MainView::tabReverb);
+    pump (50);
+    if (auto* b = findShowingButton (editor.get(), "EQ"))
+        b->triggerClick();
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("reverb-eq.png"));
     editor->removeFromDesktop();
 
     editor.reset();

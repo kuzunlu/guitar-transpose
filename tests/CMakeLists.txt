@@ -7,6 +7,7 @@ add_executable(tp_tests
     LoudnessTests.cpp
     ModulationTests.cpp
     OfflineEngineTests.cpp
+    OutputEqTests.cpp
     RatesTests.cpp
     ReverbEngineTests.cpp
     SignalsmithEngineTests.cpp
@@ -35,6 +36,8 @@ target_sources(tp_plugin_tests PRIVATE
     ${PLUGIN_DIR}/CompressorSection.cpp
     ${PLUGIN_DIR}/CompressorPage.cpp
     ${PLUGIN_DIR}/CompressorDisplay.cpp
+    ${PLUGIN_DIR}/OutputEqParams.cpp
+    ${PLUGIN_DIR}/OutputEqView.cpp
     ${PLUGIN_DIR}/ReverbDisplay.cpp
     ${PLUGIN_DIR}/ReverbPage.cpp
     ${PLUGIN_DIR}/DelayPage.cpp

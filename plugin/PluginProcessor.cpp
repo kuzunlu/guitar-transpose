@@ -531,6 +531,7 @@ void TransposeProcessor::setStateInformation (const void* data, int sizeInBytes)
                 off.setProperty ("id", "toneMatch", nullptr).setProperty ("value", 0.0f, nullptr);
                 tree.appendChild (off, nullptr);
             }
+            outeq::upgradeState (tree);   // the Reverb's Post EQ became its EQ (0.5.2)
             params.replaceState (tree);
             undoHistory.clear();
         }

@@ -249,25 +249,6 @@ TEST_CASE("Reverb: stays stable at the extremes, and short and long spaces are a
     }
 }
 
-TEST_CASE("Reverb Post EQ: cut slopes from 6 to 96 dB per octave, bells and shelves")
-{
-    for (int slope : { 6, 12, 18, 24, 48, 96 })
-    {
-        tp::ReverbParams p;
-        p.postEq[0] = { true, tp::PostBand::lowCut, 1000.0f, 0.0f, 0.7071f, slope, tp::PostBand::stereo };
-        const double at = tp::ReverbEngine::postEqResponse(p, 1000.0, fs);
-        const double octave = tp::ReverbEngine::postEqResponse(p, 250.0, fs) - tp::ReverbEngine::postEqResponse(p, 125.0, fs);
-        std::printf("  low cut %2d dB/oct: %.1f dB at the cutoff, %.1f dB per octave below\n", slope, at, octave);
-        CHECK(std::abs(at + 3.0) < 0.2);                 // Butterworth: -3 dB at the cutoff
-        CHECK(std::abs(octave - slope) < 0.08 * slope + 0.5);
-    }
-    tp::ReverbParams p;
-    p.postEq[0] = { true, tp::PostBand::bell, 2000.0f, -9.0f, 1.0f, 12, tp::PostBand::stereo };
-    p.postEq[1] = { true, tp::PostBand::highShelf, 8000.0f, 6.0f, 0.7071f, 12, tp::PostBand::stereo };
-    CHECK(std::abs(tp::ReverbEngine::postEqResponse(p, 2000.0, fs) + 9.0) < 0.3);
-    CHECK(std::abs(tp::ReverbEngine::postEqResponse(p, 18000.0, fs) - 6.0) < 0.5);
-}
-
 // Pink noise (-3 dB per octave, closer to a guitar than white noise), Paul Kellet's filter.
 Signal pink(int length, float amplitude)
 {
@@ -285,7 +266,7 @@ Signal pink(int length, float amplitude)
     return x;
 }
 
-TEST_CASE("Reverb Post EQ: a cut works on the sound, keeps the level, and on the side only leaves the mid alone")
+TEST_CASE("Reverb EQ: a cut works on the reverb sound, and on the side only it leaves the mid alone")
 {
     const auto in = pink(static_cast<int>(fs * 3), 0.3f);
     auto render = [&](const tp::ReverbParams& p)
@@ -297,15 +278,15 @@ TEST_CASE("Reverb Post EQ: a cut works on the sound, keeps the level, and on the
     };
     auto p = wetOnly();
     const auto plain = render(p);
-    p.postEq[0] = { true, tp::PostBand::highCut, 2000.0f, 0.0f, 0.7071f, 48, tp::PostBand::stereo };
+    p.outputEq[0] = { true, tp::OutputEqBand::highCut, 2000.0f, 0.0f, 0.7071f, 48, tp::OutputEqBand::stereo };
     const auto cut = render(p);
     const double plainDb = toDb(rms(plain.left, static_cast<size_t>(fs), in.size()));
     const double cutDb = toDb(rms(cut.left, static_cast<size_t>(fs), in.size()));
-    std::printf("  high cut 2 kHz 48 dB/oct, level compensated: %.1f dB against %.1f dB\n", cutDb, plainDb);
-    CHECK(std::abs(cutDb - plainDb) < 4.0);
+    std::printf("  high cut 2 kHz 48 dB/oct, %.1f dB against %.1f dB\n", cutDb, plainDb);
+    CHECK(cutDb < plainDb - 1.5);   // no level correction; most of pink noise's power is below 2 kHz (about -2 dB)
 
-    // an EQ on the side only: the mid stays the same (apart from the level compensation), the side drops
-    p.postEq[0] = { true, tp::PostBand::highCut, 300.0f, 0.0f, 0.7071f, 48, tp::PostBand::side };
+    // an EQ on the side only: the mid stays exactly the same, the side drops
+    p.outputEq[0] = { true, tp::OutputEqBand::highCut, 300.0f, 0.0f, 0.7071f, 48, tp::OutputEqBand::side };
     const auto sideCut = render(p);
     double mm = 0.0, mp = 0.0, pp = 0.0, sidePlain = 0.0, sideCutEnergy = 0.0;
     for (size_t n = static_cast<size_t>(fs); n < in.size(); ++n)
@@ -315,7 +296,7 @@ TEST_CASE("Reverb Post EQ: a cut works on the sound, keeps the level, and on the
         sidePlain += std::pow(plain.left[n] - plain.right[n], 2.0);
         sideCutEnergy += std::pow(sideCut.left[n] - sideCut.right[n], 2.0);
     }
-    const double g = mp / pp;                      // the compensation gain between the two renders
+    const double g = mp / pp;                      // 1: nothing changes the level of the mid
     const double midError = 10.0 * std::log10(std::max(mm - 2.0 * g * mp + g * g * pp, 1e-30) / mm);
     const double sideDrop = 10.0 * std::log10(sideCutEnergy / (g * g * sidePlain));
     std::printf("  side-only high cut: mid unchanged to %.0f dB, side %.1f dB lower\n", midError, sideDrop);

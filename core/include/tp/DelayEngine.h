@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <memory>
 
+#include "tp/OutputEq.h"
+
 namespace tp
 {
 
@@ -73,7 +75,7 @@ struct DelayParams
     bool startRight = false;    // Ping-Pong: the first echo on the right
 
     // feedback and groove
-    float feedback = 0.4f;          // 0 ... 2; above 1 the repeats grow into the loop's limiter
+    float feedback = 0.4f;          // 0 ... 1; at 1 the repeats never fade
     float cross = 0.0f;             // 0 ... 1: 0 = each side feeds itself, 0.5 = both equally, 1 = each feeds the other
     float feedbackBalance = 0.0f;   // -1 ... 1: more feedback on the left (negative) or the right side
     bool invertLeft = false, invertRight = false;
@@ -123,7 +125,6 @@ struct DelayParams
     // filters
     std::array<DelayFilter, maxFilters> filters {};
     int routing = serial;           // per channel: filters 1, 3, 5 on the left line, 2, 4, 6 on the right
-    bool filtersPost = false;       // after the loop instead of on every repeat
     bool autoMute = true;           // self-oscillating filters calm down when the input has been silent for a second
 
     // output
@@ -133,6 +134,7 @@ struct DelayParams
     float balance = 0.0f;           // -1 ... 1
     float inputDb = 0.0f, inputPan = 0.0f;     // before the section (dry too); pan -1 ... 1
     float outputDb = 0.0f, outputPan = 0.0f;   // after it
+    OutputEq::Bands outputEq {};    // on the echoes only, as they come out
 
     bool operator==(const DelayParams&) const = default;
 };
@@ -176,6 +178,9 @@ public:
 
     // in and out: 2 channels; out may be the same buffers as in. Before prepare() it does nothing.
     void process(const float* const* in, float* const* out, int numSamples);
+    // Where process() also writes the echoes alone (mono, after the Output EQ), for the Output EQ's view;
+    // nullptr = nowhere. It must hold numSamples.
+    void setWetTap(float* mono);
 
     // The highest input and echo levels since the last call (for the view), then starts again.
     struct Levels

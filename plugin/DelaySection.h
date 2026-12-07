@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "OutputEqParams.h"
 #include "tp/DelayEngine.h"
 #include "tp/Modulation.h"
 
@@ -89,6 +90,7 @@ public:
     std::array<float, viewSize> viewSamples {};   // after the section (Post)
     std::array<float, viewSize> viewInput {};     // before it (Pre)
     std::atomic<double> viewSampleRate { 48000.0 }, lastBpm { 120.0 };
+    outeq::Tap eqTap;   // the echoes alone, for the Output EQ's view
 
 private:
     struct P
@@ -110,6 +112,7 @@ private:
     void publishModulation();
 
     juce::AudioProcessorValueTreeState& state;
+    outeq::Bound outputEq;
     std::vector<Target> targetList;
     tp::DelayEngine engine;
     tp::mod::Sources sources;
@@ -134,7 +137,7 @@ private:
         shape, shapeAmount, warp, satType, loopSat, outSat, drive, lowCut, highCut, lowFreq, lowGain, lowDecay, midFreq, midGain,
         midDecay, midQ, highFreq, highGain, highDecay, wobble, wobbleRate, wobbleShape, wobbleSpread, wobbleLoop, wobbleOut, flutter,
         diffusion, diffSize, diffPost, noise, lofi, dynamics, pitch, pitchMirror, pitchPost, ducking, duckRelease, routing,
-        filtersPost, autoMute, mix, wetLevel, width, balance, input, inputPan, output, outputPan, trails, oversampling;
+        autoMute, mix, wetLevel, width, balance, input, inputPan, output, outputPan, trails, oversampling;
     struct TapPtrs { P on, pos, level, pan; };
     struct FilterPtrs { P on, shape, style, freq, gain, q, slope, pan, byp; };
     struct LfoPtrs { P on, rate, sync, offset, balance, phase, glide, midi, snap, steps; };

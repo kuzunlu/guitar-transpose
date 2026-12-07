@@ -24,7 +24,11 @@ juce::Component* DelayPage::Cell::control() const
 }
 
 DelayPage::DelayPage (TransposeProcessor& p)
-    : proc (p), delay (p.delaySection()), echoView (p), filterView (p), modPanel (p), meter (p, TransposeProcessor::levelDelay)
+    : proc (p), delay (p.delaySection()), echoView (p), filterView (p), modPanel (p),
+      outputEq (p, "dl", p.delaySection().eqTap,
+                "EQ\nShapes the echoes as they come out, never your dry guitar. Behind the curves: the spectrum of the "
+                "echoes, after this EQ."),
+      meter (p, TransposeProcessor::levelDelay)
 {
     auto& state = proc.state();
     sectionPresets.setTooltip ("Delay presets\nSave or load only the Delay's settings (with its modulation); the other sections stay.");
@@ -115,7 +119,7 @@ DelayPage::DelayPage (TransposeProcessor& p)
                                            "Small values widen the echo; large ones loosen it.");
     addToggle ("dlStartRight", "Ping starts right", "Ping-Pong start\nThe first echo on the right instead of the left.");
     nextColumn();
-    addSlider ("dlFeedback", "Feedback", "Feedback\nHow many repeats: 0 ... 200 %. Above 100 % the repeats grow into the limiter (self-oscillation).");
+    addSlider ("dlFeedback", "Feedback", "Feedback\nHow many repeats: 0 ... 100 %. At 100 % the repeats never fade.");
     addSlider ("dlCross", "Cross", "Cross feedback\n0 %: each side repeats itself. 50 %: both sides equally. 100 %: each side feeds the other.");
     addSlider ("dlFbBalance", "FB balance", "Feedback balance\nMore repeats on the left (negative) or the right side.");
     addToggle ("dlInvertL", "Invert left", "Invert left\nFlips the polarity of the left feedback (hollow, phasey repeats).");
@@ -196,7 +200,6 @@ DelayPage::DelayPage (TransposeProcessor& p)
     nextColumn();
     addCombo ("dlRouting", "Filter routing", "Filter routing\nSerial: one after the other. Parallel: side by side, mixed. Per channel: "
                                              "filters 1, 3, 5 on the left line, 2, 4, 6 on the right.");
-    addToggle ("dlFiltersPost", "Filters after", "Filters after\nOn: once on the echoes coming out. Off: in the loop, again on every repeat.");
     addToggle ("dlAutoMute", "Auto mute", "Auto mute self-oscillation\nResonant filters calm down after a second of silence at the input.");
 
     addTab ("Output", "Mix, levels, width and balance");
@@ -213,6 +216,10 @@ DelayPage::DelayPage (TransposeProcessor& p)
     addToggle ("dlTrails", "Trails", "Trails\nWhen the delay is switched off (or the plugin bypassed), the echoes ring out instead of "
                                      "stopping. It uses CPU until they are silent.");
     juce::ignoreUnused (input, output);
+
+    gt::setUpEqButton (eqButton, "delay", [this] (bool on) { showEq (on); });
+    addAndMakeVisible (eqButton);
+    addChildComponent (outputEq);
 
     addAndMakeVisible (modPanel);
     addAndMakeVisible (overlay);
@@ -590,11 +597,23 @@ void DelayPage::paint (juce::Graphics& g)
     g.fillRoundedRectangle (controlsArea.toFloat().expanded (6.0f, 4.0f), 8.0f);
 }
 
+// The EQ takes the place of the echo and filter views; their own options wait.
+void DelayPage::showEq (bool show)
+{
+    outputEq.setVisible (show);
+    echoView.setVisible (! show);
+    filterView.setVisible (! show);
+    tapsMode.setVisible (! show);
+    patterns.setVisible (! show && tapsMode.getToggleState());
+    analyzer.setEnabled (! show);
+}
+
 void DelayPage::visibilityChanged()
 {
     echoView.visibilityChanged();
     filterView.visibilityChanged();
     meter.visibilityChanged();
+    outputEq.visibilityChanged();
 }
 
 void DelayPage::resized()
@@ -611,12 +630,15 @@ void DelayPage::resized()
     reverse.setBounds (h.removeFromLeft (80));
     tapButton.setBounds (h.removeFromLeft (46).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));
+    eqButton.setBounds (h.removeFromRight (52).reduced (0, 2));
+    h.removeFromRight (10);
     analyzer.setBounds (h.removeFromRight (150).reduced (0, 2));
     h.removeFromRight (6);
     order.setBounds (h.removeFromRight (160).reduced (0, 2));
 
     r.removeFromTop (6);
     auto views = r.removeFromTop (186);
+    outputEq.setBounds (views);
     auto echoArea = views.removeFromLeft (views.getWidth() / 2 - 3);
     views.removeFromLeft (6);
     echoView.setBounds (echoArea);

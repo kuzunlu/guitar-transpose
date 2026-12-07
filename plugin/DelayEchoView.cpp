@@ -165,7 +165,7 @@ std::vector<DelayEchoView::Echo> DelayEchoView::echoesOf (const tp::DelayParams&
         len[start][0] = p.timeMs * (1.0 + g);
         len[1 - start][1] = p.time2Ms * (1.0 - g);
     }
-    const double fb = p.freeze ? 1.0 : juce::jlimit (0.0, 2.0, (double) p.feedback);
+    const double fb = p.freeze ? 1.0 : juce::jlimit (0.0, 1.0, (double) p.feedback);
     const double x = ping ? 1.0 : juce::jlimit (0.0, 1.0, (double) p.cross);
     const double bal = juce::jlimit (-1.0, 1.0, (double) p.feedbackBalance);
     const double sideGain[2] = { juce::jmin (1.0, 1.0 - bal), juce::jmin (1.0, 1.0 + bal) };
@@ -613,7 +613,7 @@ void DelayEchoView::mouseDrag (const juce::MouseEvent& e)
             const bool synced = (int) get ("dlSync") != 0;
             const double factor = std::pow (2.0, dx / (r.getWidth() * 0.5));
             setNow (synced ? "dlSyncOffset" : "dlTime", synced ? juce::jlimit (50.0, 200.0, startTime * factor) : juce::jlimit (1.0, 4000.0, startTime * factor));
-            setNow ("dlFeedback", juce::jlimit (0.0, 200.0, startFeedback - dy / r.getHeight() * 150.0));
+            setNow ("dlFeedback", juce::jlimit (0.0, 100.0, startFeedback - dy / r.getHeight() * 150.0));
             break;
         }
         case Drag::main:

@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "OutputEqParams.h"
 #include "tp/ReverbEngine.h"
 
 #include <array>
@@ -14,7 +15,6 @@ class ReverbSection
 public:
     static void addParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout);
     static juce::String decayId (int band, const char* field);   // "rvDk1Freq" ...
-    static juce::String postId (int band, const char* field);    // "rvEq1Gain" ...
 
     explicit ReverbSection (juce::AudioProcessorValueTreeState& state);
 
@@ -35,7 +35,7 @@ public:
     {
         bool on, bypassed;   // on: the band exists (it has a dot); bypassed: it is kept but does nothing
     };
-    BandState bandState (bool post, int band) const;
+    BandState bandState (int band) const;   // a Decay Rate EQ band
     bool isOn() const { return on->load() > 0.5f; }
     bool isRunning() const { return running; }   // audio thread (and tests): still processing (on, fading or trailing)
 
@@ -47,9 +47,11 @@ public:
     std::array<float, viewSize> viewInput {};     // before it (Pre), same positions
     std::atomic<double> viewSampleRate { 48000.0 };
     std::atomic<double> lastBpm { 120.0 };
+    outeq::Tap eqTap;   // the reverb sound alone, for the Output EQ's view
 
 private:
     juce::AudioProcessorValueTreeState& state;
+    outeq::Bound outputEq;
     tp::ReverbEngine engine;
     juce::AudioBuffer<float> wet, input;
     std::vector<float> fade;
@@ -64,7 +66,5 @@ private:
                        *gate = nullptr, *gateHold = nullptr, *gateSync = nullptr, *inputDb = nullptr, *inputPan = nullptr,
                        *outputDb = nullptr, *outputPan = nullptr, *shimmer = nullptr, *shimmerPitch = nullptr, *trails = nullptr;
     struct DecayPtrs { std::atomic<float>*on, *type, *freq, *factor, *q, *byp; };
-    struct PostPtrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place, *byp; };
     std::array<DecayPtrs, tp::ReverbParams::decayBands> decayBands {};
-    std::array<PostPtrs, tp::ReverbParams::postBands> postBands {};
 };

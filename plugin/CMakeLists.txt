@@ -27,6 +27,8 @@ target_sources(TransposePlugin PRIVATE
     CompressorSection.cpp
     CompressorPage.cpp
     CompressorDisplay.cpp
+    OutputEqParams.cpp
+    OutputEqView.cpp
     ReverbDisplay.cpp
     ReverbPage.cpp
     DelayPage.cpp
@@ -70,6 +72,8 @@ if(TP_SCREENSHOTS)
     CompressorSection.cpp
     CompressorPage.cpp
     CompressorDisplay.cpp
+    OutputEqParams.cpp
+    OutputEqView.cpp
         ReverbDisplay.cpp
         ReverbPage.cpp
     DelayPage.cpp

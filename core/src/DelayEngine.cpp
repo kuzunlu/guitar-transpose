@@ -730,12 +730,13 @@ struct DelayEngine::Impl
     bool prepared = false;
     bool snap = true;   // the next setParams jumps to its values (after prepare and reset)
     DelayParams p;
+    OutputEq outputEq;
+    float* wetTap = nullptr;   // the echoes alone, for the Output EQ's view
 
     Segment seg[2][2];   // [side][A, B]
     Pass inPass[2];      // the input on its way to A: the first echo goes through the loop chain once (not the tone decay)
     // the output chain
     Diffuser postDiffuser[2];
-    FilterState postFilters[2][filterCount];
     Shifter postShifter[2];
     SatStage outSat[2];
     Wobble outWobble[2];
@@ -779,6 +780,7 @@ struct DelayEngine::Impl
 
     void allocate()
     {
+        outputEq.prepare(fs);
         const int tapeSize = static_cast<int>(tapeSeconds * fs) + 16;
         for (int c = 0; c < 2; ++c)
             for (int s = 0; s < 2; ++s)
@@ -830,6 +832,7 @@ struct DelayEngine::Impl
 
     void clear()
     {
+        outputEq.reset();
         for (auto& side : seg)
             for (auto& g : side)
             {
@@ -844,8 +847,6 @@ struct DelayEngine::Impl
         {
             inPass[c].clear();
             postDiffuser[c].clear();
-            for (auto& f : postFilters[c])
-                f.clear();
             postShifter[c].clear();
             outSat[c].clear();
             for (auto& t : toneIn[c])
@@ -918,6 +919,7 @@ struct DelayEngine::Impl
         const bool first = snap;
         const DelayParams old = p;
         p = n;
+        outputEq.setBands(p.outputEq);
 
         // effects that decide how long the loop is
         shiftLoop = std::abs(p.pitch) > 0.005f && ! p.pitchPost;
@@ -997,7 +999,7 @@ struct DelayEngine::Impl
         segGain[1].target = acc > 0.0f ? 1.0f - 0.9f * acc : 1.0f;
 
         // feedback matrix: [receiving side][sending side]
-        const float fb = std::clamp(p.feedback, 0.0f, 2.0f);
+        const float fb = std::clamp(p.feedback, 0.0f, 1.0f);   // above 100 % the repeats would grow
         const float x = ping ? 1.0f : std::clamp(p.cross, 0.0f, 1.0f);
         const float bal = std::clamp(p.feedbackBalance, -1.0f, 1.0f);
         const float sideGain[2] = { std::min(1.0f, 1.0f - bal), std::min(1.0f, 1.0f + bal) };
@@ -1131,7 +1133,6 @@ struct DelayEngine::Impl
                     for (int s = 0; s < 2; ++s)
                         copyCoefficients(seg[c][s].pass.filters[i].eq, d.eq);
                     copyCoefficients(inPass[c].filters[i].eq, d.eq);
-                    copyCoefficients(postFilters[c][i].eq, d.eq);
                 }
             }
     }
@@ -1149,7 +1150,7 @@ struct DelayEngine::Impl
             x = pass.lowCut.process(x);
         if (highCutOn)
             x = pass.highCut.process(x);
-        if (filtersOn && ! p.filtersPost)
+        if (filtersOn)
             x = processBank(pass.filters, filterDesign[side], x, p.routing, side);
         if (shiftLoop)
             x = pass.shifter.process(x, shiftRatio[side]);
@@ -1228,6 +1229,7 @@ struct DelayEngine::Impl
         const int start = p.startRight ? 1 : 0;
         const bool square = p.wobbleShape == DelayParams::square || p.wobbleShape == DelayParams::randomStep;
         const float c = smoothCoef;
+        const bool eqOn = outputEq.active();
 
         for (int i = 0; i < n; ++i)
         {
@@ -1378,7 +1380,7 @@ struct DelayEngine::Impl
             const float k00 = mix(m00, u00), k01 = mix(m01, u01), k10 = mix(m10, u01), k11 = mix(m11, u00);
             const float toB[2] = { k00 * passed[0][0] + k01 * passed[1][0], k10 * passed[0][0] + k11 * passed[1][0] };
             const float toA[2] = { k00 * passed[0][1] + k01 * passed[1][1], k10 * passed[0][1] + k11 * passed[1][1] };
-            // the saturation after the feedback gain: it is always on, so feedback up to 200 % stays bounded
+            // the saturation after the feedback gain: it is always on, so boosts in the loop (filters, tone) stay bounded
             auto limit = [this, f](Segment& g, float v)
             {
                 if (f >= 0.999f)
@@ -1400,8 +1402,6 @@ struct DelayEngine::Impl
                 float y = wet[ch];
                 if (diffusionGain > 0.0f && p.diffusionPost)
                     y = postDiffuser[ch].process(y, diffusionGain);
-                if (filtersOn && p.filtersPost)
-                    y = processBank(postFilters[ch], filterDesign[ch], y, p.routing, ch);
                 if (shiftPost)
                     y = postShifter[ch].process(y, shiftRatio[ch]);
                 if (p.outSaturation > 0.0f)
@@ -1448,6 +1448,10 @@ struct DelayEngine::Impl
             const float mid = 0.5f * (l + r), side = 0.5f * (l - r) * width.value;
             l = (mid + side) * balanceL.value;
             r = (mid - side) * balanceR.value;
+            if (eqOn)
+                outputEq.process(l, r);
+            if (wetTap != nullptr)
+                wetTap[i] = 0.5f * (l + r);
             levels.echo[0] = std::max(levels.echo[0], std::abs(l));
             levels.echo[1] = std::max(levels.echo[1], std::abs(r));
 
@@ -1489,6 +1493,11 @@ void DelayEngine::process(const float* const* in, float* const* out, int numSamp
 {
     if (impl->prepared)
         impl->process(in, out, numSamples);
+}
+
+void DelayEngine::setWetTap(float* mono)
+{
+    impl->wetTap = mono;
 }
 
 DelayEngine::Levels DelayEngine::takeLevels()

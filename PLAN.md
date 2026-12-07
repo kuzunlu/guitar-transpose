@@ -1549,3 +1549,32 @@ Next: the release (version 0.5.0, release notes) when the user says so.
 3. Plugin: CompressorSection (parameters, chain, latency, side-chain bus, MIDI), section presets, factory presets.
 4. Window: a Compressor tab first in the row (level history, knee display, meters, side-chain EQ view, controls on
    small tabs), Learn. Plugin tests, pluginval, docs.
+
+## 20. User feedback after 0.5.1 (2026-12-07)
+
+The user tried the plugin at home. Priorities, in the user's words: "the most important ones are reverb and delay";
+Transpose comes later.
+
+Done (not released yet):
+1. Delay Feedback stops at 100 % (it went to 200 %, and above 100 % the repeats grew until the loop saturated).
+2. The window opens at the size you set last. Bug: setting the size limits squeezed the new, empty window to 50 %,
+   and resized() saved that over the user's size before it was read. Tests opened windows too, so they also wrote
+   50 % into the user's settings file.
+3. Sliders and knobs follow the mouse both ways: right or up = more, left or down = less (user request).
+4. An **Output EQ** on the Delay and the Reverb (user: "parametric EQ-able", "only on the reverb or delay part of the
+   sound, not the original input"): `tp::OutputEq` (core/src/OutputEq.cpp), 8 bands with the side-chain EQ's types
+   and placements, no latency, a band fades in/out over 20 ms. It runs on the wet sound inside each engine, just
+   before the mix. Parameters `dlOq{n}...` and `rvOq{n}...` (version 8). The view (`plugin/OutputEqView`) shows the
+   wet sound's spectrum after the EQ.
+5. The Delay chapter of the manual explains every control, with a numbered picture and a drawing of the loop.
+6. One EQ per section, in the same place (user, same day): the Reverb's Post EQ merged into its EQ (old settings move
+   over, see DECISIONS), and an "EQ" button left of View on both tabs shows the EQ in the big view area.
+7. The Reverb chapter of the manual explains every control, with a numbered picture and a drawing of EQ against
+   Decay Rate EQ.
+
+8. The Delay's "Filters after" switch is gone (user decision, same day); old projects get those filters in the EQ.
+Released as 0.5.2.
+
+Known problem, for later (user, 2026-12-07): **Live transpose with vibrato and bends** "fucks up really badly with a
+lot of artifacts", vibrato most of all. The Live engine is tuned on steady notes; it needs tests with moving pitch
+(vibrato 5-7 Hz, +-50 cents; bends of 1-2 semitones over 100-300 ms) before any fix.

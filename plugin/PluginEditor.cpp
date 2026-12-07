@@ -41,6 +41,7 @@ GuitarToolsEditor::GuitarToolsEditor (TransposeProcessor& p)
     getConstrainer()->setFixedAspectRatio ((double) MainView::width / MainView::height);
     const auto scale = (float) juce::jlimit (0.5, 3.0, settings.getDoubleValue ("windowScale", 1.0));
     setSize (juce::roundToInt (MainView::width * scale), juce::roundToInt (MainView::height * scale));
+    opened = true;
 }
 
 // The MainView keeps its own size; a transform scales it to the window.
@@ -49,7 +50,8 @@ void GuitarToolsEditor::resized()
     const float scale = (float) getWidth() / (float) MainView::width;
     main.setTransform (juce::AffineTransform::scale (scale));
     main.setBounds (0, 0, MainView::width, MainView::height);
-    if (scaleBeforeFit == 0.0f && getWidth() > 0)
+    // not while opening: the size limits first squeeze the empty window to the smallest size
+    if (opened && scaleBeforeFit == 0.0f && getWidth() > 0)
     {
         settings.reload();
         settings.setValue ("windowScale", scale);

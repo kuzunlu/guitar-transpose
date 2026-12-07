@@ -109,6 +109,7 @@ private:
     MainView main;
     juce::PropertiesFile settings;
     float scaleBeforeFit = 0.0f;   // 0: not fitted to the screen
+    bool opened = false;           // the constructor has finished
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GuitarToolsEditor)
 };

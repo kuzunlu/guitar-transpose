@@ -1,5 +1,7 @@
 #include "MidiLearn.h"
 
+#include "OutputEqParams.h"
+
 namespace
 {
 juce::PropertiesFile::Options settingsOptions()
@@ -127,7 +129,7 @@ void MidiLearn::fromText (const juce::String& text)
     for (const auto& part : juce::StringArray::fromTokens (text, ";", ""))
     {
         const int cc = part.upToFirstOccurrenceOf (":", false, false).getIntValue();
-        const auto id = part.fromFirstOccurrenceOf (":", false, false);
+        const auto id = outeq::upgradeId (part.fromFirstOccurrenceOf (":", false, false));   // the Post EQ became the EQ
         for (int i = 0; i < parameters.size(); ++i)
             if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameters[i]); p != nullptr && p->paramID == id)
                 map[(size_t) juce::jlimit (0, 127, cc)] = i;

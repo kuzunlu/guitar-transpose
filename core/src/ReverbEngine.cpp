@@ -179,41 +179,6 @@ struct Tank
     float pitched = 0.0f;      // the shifter's last output, fed into the tank
 };
 
-constexpr int maxSections = 8;   // a 96 dB/oct cut is 16th order: 8 second-order sections
-
-// The filter sections of one Post EQ band. Cuts are Butterworth filters of slope / 6 order.
-int designPost(const PostBand& b, double fs, std::array<detail::Biquad, maxSections>& out)
-{
-    const double freq = std::clamp(static_cast<double>(b.freq), 10.0, 0.45 * fs);
-    if (b.type == PostBand::bell || b.type == PostBand::lowShelf || b.type == PostBand::highShelf)
-    {
-        const int type = b.type == PostBand::bell ? detail::Biquad::peak : b.type == PostBand::lowShelf ? detail::Biquad::lowShelf
-                                                                                                        : detail::Biquad::highShelf;
-        out[0].design(type, freq, std::clamp(static_cast<double>(b.gainDb), -30.0, 30.0), b.q, fs);
-        return 1;
-    }
-    const bool high = b.type == PostBand::lowCut;   // a low cut lets the highs through
-    const int order = std::clamp(b.slope / 6, 1, 2 * maxSections);
-    int n = 0;
-    if (order % 2 == 1)   // first-order section (bilinear)
-    {
-        const double k = std::tan(pi * freq / fs);
-        auto& f = out[static_cast<size_t>(n++)];
-        f.b0 = high ? 1.0 / (k + 1.0) : k / (k + 1.0);
-        f.b1 = high ? -f.b0 : f.b0;
-        f.b2 = 0.0;
-        f.a1 = (k - 1.0) / (k + 1.0);
-        f.a2 = 0.0;
-    }
-    for (int k = 0; k < order / 2; ++k)
-    {
-        const double angle = order % 2 == 0 ? pi * (2 * k + 1) / (2.0 * order) : pi * (k + 1) / order;
-        out[static_cast<size_t>(n++)].design(high ? detail::Biquad::highPass : detail::Biquad::lowPass, freq, 0.0,
-                                             1.0 / (2.0 * std::cos(angle)), fs);
-    }
-    return n;
-}
-
 // In-place Walsh-Hadamard transform of 8 values, scaled to keep energy (orthogonal).
 void hadamard8(float* x)
 {
@@ -235,6 +200,8 @@ struct ReverbEngine::Impl
 {
     double fs = 48000.0;
     ReverbParams params;
+    OutputEq outputEq;
+    float* wetTap = nullptr;   // the reverb sound alone, for the Output EQ's view
     bool prepared = false, curveDirty = true, snap = false;   // snap: empty tank, jump to the new lengths
     // cross-feed, side level, mix, input left/right, output left/right: they ramp per sample, so moves never zipper
     std::array<double, 7> ramp {};
@@ -253,11 +220,6 @@ struct ReverbEngine::Impl
     std::array<detail::Biquad, 2> tone;   // brightness on the wet output
     int stretch = 5, stagePos = 0;        // Spring: delay of each allpass, and where the chains are now
     double shimmerMix = 0.0, shimmerRatio = 2.0;   // Shimmer: pitched feedback, pitch ratio
-
-    // Post EQ: sections per band; [0] = left (or mid/side), [1] = right
-    std::array<std::array<std::array<detail::Biquad, maxSections>, ReverbParams::postBands>, 2> post {};
-    std::array<int, ReverbParams::postBands> postSections {};
-    double postGain = 1.0;   // keeps the level about the same whatever the EQ does
 
     // ducking and Auto Gate follow the input
     double envelope = 0.0, gateEnvelope = 0.0, peak = 0.0, duckGain = 1.0, gateGain = 1.0;
@@ -365,6 +327,7 @@ void ReverbEngine::Impl::prepare(double sampleRate)
         for (int k = 0; k < bands; ++k)
             inverse[static_cast<size_t>(r)][static_cast<size_t>(k)] = m[static_cast<size_t>(r)][static_cast<size_t>(bands + k)];
 
+    outputEq.prepare(fs);
     prepared = true;
     update();
     for (auto& tank : tanks)   // start at the target lengths, no glide
@@ -388,6 +351,12 @@ void ReverbEngine::setParams(const ReverbParams& p)
     }
     impl->params = p;
     impl->curveDirty = true;
+    impl->outputEq.setBands(p.outputEq);
+}
+
+void ReverbEngine::setWetTap(float* mono)
+{
+    impl->wetTap = mono;
 }
 
 void ReverbEngine::reset()
@@ -428,29 +397,11 @@ void ReverbEngine::reset()
         p.clear();
     for (auto& t : impl->tone)
         t.clear();
-    for (auto& side : impl->post)
-        for (auto& band : side)
-            for (auto& f : band)
-                f.clear();
+    impl->outputEq.reset();
     impl->rampSnap = true;
     impl->envelope = impl->gateEnvelope = impl->peak = 0.0;
     impl->duckGain = impl->gateGain = 1.0;
     impl->gateHold = 0;
-}
-
-double ReverbEngine::postEqResponse(const ReverbParams& p, double freq, double sampleRate)
-{
-    double db = 0.0;
-    std::array<detail::Biquad, maxSections> sections;
-    for (const auto& band : p.postEq)
-    {
-        if (! band.enabled)
-            continue;
-        const int n = designPost(band, sampleRate, sections);
-        for (int i = 0; i < n; ++i)
-            db += sections[static_cast<size_t>(i)].responseDb(freq, sampleRate);
-    }
-    return db;
 }
 
 double ReverbEngine::targetDecay(const ReverbParams& p, double freq)
@@ -582,50 +533,6 @@ void ReverbEngine::Impl::update()
     for (auto& t : tone)
         t.design(detail::Biquad::highShelf, 5000.0, (p.brightness - 0.6) * 15.0, 0.7071, fs);
 
-    for (int b = 0; b < ReverbParams::postBands; ++b)
-    {
-        const auto& band = p.postEq[static_cast<size_t>(b)];
-        postSections[static_cast<size_t>(b)] = 0;
-        if (! band.enabled)
-            continue;
-        for (int side = 0; side < 2; ++side)
-        {
-            auto& sections = post[static_cast<size_t>(side)][static_cast<size_t>(b)];
-            std::array<double, maxSections * 2> state {};
-            for (int i = 0; i < maxSections; ++i)
-            {
-                state[static_cast<size_t>(2 * i)] = sections[static_cast<size_t>(i)].z1;
-                state[static_cast<size_t>(2 * i + 1)] = sections[static_cast<size_t>(i)].z2;
-            }
-            postSections[static_cast<size_t>(b)] = designPost(band, fs, sections);
-            for (int i = 0; i < maxSections; ++i)
-            {
-                sections[static_cast<size_t>(i)].z1 = state[static_cast<size_t>(2 * i)];
-                sections[static_cast<size_t>(i)].z2 = state[static_cast<size_t>(2 * i + 1)];
-            }
-        }
-    }
-    // level compensation: the EQ's average power over 60 Hz ... 12 kHz (log spaced, like pink noise) is brought back
-    // to 0 dB, at most +-12 dB. Left and right of a reverb are unrelated, so mid and side carry half the power each.
-    double power = 0.0;
-    constexpr int points = 32;
-    std::array<detail::Biquad, maxSections> sections;
-    for (int i = 0; i < points; ++i)
-    {
-        const double f = 60.0 * std::pow(200.0, i / (points - 1.0));
-        std::array<double, 5> db {};   // per placement
-        for (const auto& band : p.postEq)
-            if (band.enabled)
-            {
-                const int count = designPost(band, fs, sections);
-                for (int k = 0; k < count; ++k)
-                    db[static_cast<size_t>(std::clamp(band.placement, 0, 4))] += sections[static_cast<size_t>(k)].responseDb(f, fs);
-            }
-        auto pw = [](double d) { return std::pow(10.0, d / 10.0); };
-        const double ms = 0.5 * (pw(db[PostBand::mid]) + pw(db[PostBand::side]));
-        power += pw(db[PostBand::stereo]) * ms * 0.5 * (pw(db[PostBand::left]) + pw(db[PostBand::right]));
-    }
-    postGain = std::clamp(1.0 / std::sqrt(power / points), 0.25, 4.0);
 }
 
 // One loop EQ: gain per pass = -60 dB x loop length / T60, per band.
@@ -824,6 +731,7 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
                                      : std::max(s.style == ReverbParams::shimmer ? 0.02 : 0.0, std::max(0.0, p.thickness - 0.5) * 2.0 * 0.6);
     const double mixTarget = std::clamp(static_cast<double>(p.mix), 0.0, 1.0);
     const bool vintage = s.style == ReverbParams::vintage;
+    const bool eqOn = s.outputEq.active();
 
     // input and output level and pan (balance)
     auto balance = [](double db, double pan, bool right)
@@ -911,30 +819,14 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
         if (spring)
             s.stagePos = s.stagePos + 1 == s.stretch ? 0 : s.stagePos + 1;
 
-        // Post EQ, band by band, each on its own part of the stereo image
+        // the EQ, on the reverb sound only, before Ducking and Width (left/right bands do not commute with Width)
         double l = wet[0], r = wet[1];
-        for (int b = 0; b < ReverbParams::postBands; ++b)
+        if (eqOn)
         {
-            const int count = s.postSections[static_cast<size_t>(b)];
-            if (count == 0)
-                continue;
-            auto& fl = s.post[0][static_cast<size_t>(b)];
-            auto& fr = s.post[1][static_cast<size_t>(b)];
-            auto run = [count](std::array<detail::Biquad, maxSections>& f, double x)
-            {
-                auto v = static_cast<float>(x);
-                for (int i = 0; i < count; ++i)
-                    v = f[static_cast<size_t>(i)].process(v);
-                return static_cast<double>(v);
-            };
-            switch (p.postEq[static_cast<size_t>(b)].placement)
-            {
-                case PostBand::left: l = run(fl, l); break;
-                case PostBand::right: r = run(fr, r); break;
-                case PostBand::mid: { const double m = run(fl, 0.5 * (l + r)), d = 0.5 * (l - r); l = m + d; r = m - d; break; }
-                case PostBand::side: { const double m = 0.5 * (l + r), d = run(fl, 0.5 * (l - r)); l = m + d; r = m - d; break; }
-                default: l = run(fl, l); r = run(fr, r); break;
-            }
+            float el = static_cast<float>(l), er = static_cast<float>(r);
+            s.outputEq.process(el, er);
+            l = el;
+            r = er;
         }
 
         // ducking: down to -24 dB while the input plays (from -50 to -10 dBFS), back up over about 0.3 s
@@ -955,13 +847,16 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
         }
         else
             s.gateGain = 1.0;
-        const double wetGain = s.postGain * s.duckGain * s.gateGain;
+        const double wetGain = s.duckGain * s.gateGain;
 
         // width on the output: mid stays, side scaled
         const double mid = 0.5 * (l + r) * wetGain;
         const double sideSig = 0.5 * (l - r) * side * wetGain;
-        out[0][n] = static_cast<float>(((1.0 - mix) * dryL + mix * (mid + sideSig)) * outL);
-        out[1][n] = static_cast<float>(((1.0 - mix) * dryR + mix * (mid - sideSig)) * outR);
+        const double wetL = mid + sideSig, wetR = mid - sideSig;
+        if (s.wetTap != nullptr)
+            s.wetTap[n] = static_cast<float>(0.5 * (wetL + wetR));
+        out[0][n] = static_cast<float>(((1.0 - mix) * dryL + mix * wetL) * outL);
+        out[1][n] = static_cast<float>(((1.0 - mix) * dryR + mix * wetR) * outR);
     }
 
     if (lengthsMoving)   // Space moved: the loop EQ follows the new lengths

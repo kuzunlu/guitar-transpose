@@ -6,9 +6,6 @@ constexpr double smoothingSeconds = 0.02;
 const juce::StringArray syncChoices { "Off", "1/4", "1/8", "1/16", "1/32" };
 constexpr double syncBeats[] = { 0.0, 1.0, 0.5, 0.25, 0.125 };
 constexpr float decayFreqs[] = { 100.0f, 250.0f, 600.0f, 1500.0f, 4000.0f, 10000.0f };
-constexpr float postFreqs[] = { 80.0f, 250.0f, 800.0f, 2500.0f, 6000.0f, 12000.0f };
-const juce::StringArray slopeChoices { "6", "12", "18", "24", "30", "36", "48", "72", "96" };
-constexpr int slopes[] = { 6, 12, 18, 24, 30, 36, 48, 72, 96 };
 const juce::StringArray pitchChoices { "-12", "-5", "+5", "+7", "+12", "+19", "+24" };
 constexpr float pitches[] = { -12.0f, -5.0f, 5.0f, 7.0f, 12.0f, 19.0f, 24.0f };
 
@@ -45,10 +42,6 @@ juce::String ReverbSection::decayId (int band, const char* field)
     return "rvDk" + juce::String (band + 1) + field;
 }
 
-juce::String ReverbSection::postId (int band, const char* field)
-{
-    return "rvEq" + juce::String (band + 1) + field;
-}
 
 void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout)
 {
@@ -92,21 +85,11 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                     number (decayId (b, "Q"), n + "Q", 0.1f, 10.0f, 1.0f, "", 1.0f),
                     toggle (decayId (b, "Byp"), n + "Bypass", false, true, 4));
     }
-    for (int b = 0; b < tp::ReverbParams::postBands; ++b)
-    {
-        const juce::String n = "Reverb Post EQ " + juce::String (b + 1) + " ";
-        layout.add (toggle (postId (b, "On"), n + "On", false),
-                    choice (postId (b, "Type"), n + "Type", { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut" }, b == 0 ? 3 : b == 5 ? 4 : 0),
-                    number (postId (b, "Freq"), n + "Frequency", 20.0f, 20000.0f, postFreqs[b], "Hz", 1000.0f),
-                    number (postId (b, "Gain"), n + "Gain", -30.0f, 30.0f, 0.0f, "dB"),
-                    number (postId (b, "Q"), n + "Q", 0.1f, 10.0f, 0.7071f, "", 1.0f),
-                    choice (postId (b, "Slope"), n + "Slope", slopeChoices, 1),
-                    choice (postId (b, "Place"), n + "Placement", { "Stereo", "Left", "Right", "Mid", "Side" }, 0),
-                    toggle (postId (b, "Byp"), n + "Bypass", false, true, 4));
-    }
+    // the EQ on the reverb sound; until 0.5.1 the Post EQ ("rvEq1Gain" ...), see outeq::upgradeState
+    outeq::addParameters (layout, "rv", "Reverb");
 }
 
-ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s)
+ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s), outputEq (s, "rv")
 {
     auto get = [this] (const juce::String& id) { return state.getRawParameterValue (id); };
     on = get ("reverbOn");
@@ -137,14 +120,12 @@ ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s)
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
         decayBands[(size_t) b] = { get (decayId (b, "On")), get (decayId (b, "Type")), get (decayId (b, "Freq")),
                                    get (decayId (b, "Factor")), get (decayId (b, "Q")), get (decayId (b, "Byp")) };
-    for (int b = 0; b < tp::ReverbParams::postBands; ++b)
-        postBands[(size_t) b] = { get (postId (b, "On")), get (postId (b, "Type")), get (postId (b, "Freq")), get (postId (b, "Gain")),
-                                  get (postId (b, "Q")), get (postId (b, "Slope")), get (postId (b, "Place")), get (postId (b, "Byp")) };
 }
 
 void ReverbSection::prepare (double sampleRate, int maxBlockSize)
 {
     engine.prepare (sampleRate, maxBlockSize);
+    eqTap.prepare (sampleRate, maxBlockSize);
     wet.setSize (2, maxBlockSize, false, false, true);
     input.setSize (2, maxBlockSize, false, false, true);
     fade.assign ((size_t) maxBlockSize, 0.0f);
@@ -159,10 +140,8 @@ void ReverbSection::reset()
     engine.reset();
 }
 
-ReverbSection::BandState ReverbSection::bandState (bool post, int band) const
+ReverbSection::BandState ReverbSection::bandState (int band) const
 {
-    if (post)
-        return { postBands[(size_t) band].on->load() > 0.5f, postBands[(size_t) band].byp->load() > 0.5f };
     return { decayBands[(size_t) band].on->load() > 0.5f, decayBands[(size_t) band].byp->load() > 0.5f };
 }
 
@@ -207,12 +186,7 @@ tp::ReverbParams ReverbSection::currentParams (double bpm, bool modulated) const
         p.decayEq[b] = { v (d.on) > 0.5f && v (d.byp) < 0.5f, (int) v (d.type), v (d.freq), v (d.factor) / 100.0f,
                          v (d.q) };
     }
-    for (size_t b = 0; b < postBands.size(); ++b)
-    {
-        const auto& e = postBands[b];
-        p.postEq[b] = { v (e.on) > 0.5f && v (e.byp) < 0.5f, (int) v (e.type), v (e.freq), v (e.gain), v (e.q),
-                        slopes[juce::jlimit (0, 8, (int) v (e.slope))], (int) v (e.place) };
-    }
+    p.outputEq = outputEq.read (v);
     return p;
 }
 
@@ -251,7 +225,9 @@ void ReverbSection::process (juce::AudioBuffer<float>& buffer, int numSamples, d
     }
 
     engine.setParams (currentParams (bpm, true));
+    engine.setWetTap (eqTap.block());
     engine.process (in, wet.getArrayOfWritePointers(), numSamples);
+    eqTap.push (numSamples);
 
     const bool view = viewWanted.load();
     float mono[512], pre[512];

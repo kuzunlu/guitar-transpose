@@ -63,6 +63,17 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**New in 0.5.2:** an **EQ** on the Delay and on the Reverb: up to 8 bands, every type (bells, shelves, cuts up to 96 dB/oct, notch, band pass, tilt), each band on stereo, left, right, mid or side, with the spectrum behind the curves. It shapes only the echoes or the reverb, never your dry guitar. The **EQ** button in each tab's header shows it.
+
+**Changed in 0.5.2:**
+- Sliders and knobs follow the mouse both ways: right or up = more, left or down = less.
+- Delay **Feedback** goes up to 100 % (it went to 200 %, which made the echoes grow louder and louder).
+- The Reverb's Post EQ is now part of the new EQ. Projects and presets keep their settings (only its automatic level correction is gone).
+- The Delay's "Filters after" switch is gone: the EQ does that job now. Projects that used it get those filters in the EQ.
+- The manual explains every Delay and Reverb control, with pictures.
+
+**Fixed in 0.5.2:** after closing and opening the plugin window, it came back at half size. It now keeps the size you set.
+
 **Changed in 0.5.1:**
 - A preset is now a full snapshot: it saves and loads every control, the Mix and the View switches too. Lock Mix is gone.
 - **Freeze** (Delay and Reverb) is a plain on/off switch: click to switch it on, click again to let it go. Holding the mouse no longer matters.

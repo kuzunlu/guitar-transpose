@@ -243,13 +243,33 @@ TEST_CASE("Delay: Prime Numbers puts every echo on a prime number of samples")
     CHECK(prime);
 }
 
-TEST_CASE("Delay: feedback up to 200 % stays bounded, in every style")
+TEST_CASE("Delay: Feedback stops at 100 %: the repeats never grow")
+{
+    auto p = clean();
+    p.timeMs = 100.0f;
+    p.feedback = 1.0f;
+    const auto full = impulse(p, 2.0);
+    const float first = peakNear(full.left, 100.0).level;
+    CHECK(first > 0.4f);
+    for (double ms = 200.0; ms < 1950.0; ms += 100.0)
+    {
+        INFO("repeat at " << ms << " ms");
+        CHECK(peakNear(full.left, ms).level <= first * 1.001f);
+    }
+    CHECK(peakNear(full.left, 1900.0).level > first * 0.9f);   // and at 100 % they do not fade
+
+    p.feedback = 2.0f;   // more than 100 % is 100 %
+    const auto over = impulse(p, 2.0);
+    CHECK(peakAll(over) == peakAll(full));
+}
+
+TEST_CASE("Delay: feedback at the top stays bounded, in every style")
 {
     const int style = GENERATE(range(0, tp::DelayEngine::styleCount));
     auto p = clean();
     tp::DelayEngine::applyStyle(p, style);
     p.timeMs = 90.0f;
-    p.feedback = 2.0f;
+    p.feedback = 1.0f;
     p.mode = tp::DelayParams::dual;
     p.time2Ms = 131.0f;
     p.cross = 0.3f;

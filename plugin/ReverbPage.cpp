@@ -11,7 +11,12 @@ constexpr int rowHeight = 32;
 const juce::StringArray syncItems { "Off", "1/4", "1/8", "1/16", "1/32" };
 } // namespace
 
-ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p), meter (p, TransposeProcessor::levelReverb)
+ReverbPage::ReverbPage (TransposeProcessor& p)
+    : proc (p), display (p),
+      outputEq (p, "rv", p.reverbSection().eqTap,
+                "EQ\nShapes the reverb sound, never your dry guitar. Behind the curves: the spectrum of the reverb, after "
+                "this EQ."),
+      meter (p, TransposeProcessor::levelReverb)
 {
     auto& state = proc.state();
     addToggle (trails, "rvTrails", "Trails\nWhen the reverb is switched off (or the plugin bypassed), the room rings out instead of "
@@ -40,25 +45,9 @@ ReverbPage::ReverbPage (TransposeProcessor& p) : proc (p), display (p), meter (p
     addAndMakeVisible (style);
     styleAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvStyle"), [this] (float) { updateStyleButtons(); });
 
-    editDecay.setTooltip ("Edit the Decay Rate EQ\nDouble-click in the view adds a blue band: it makes the reverb ring longer "
-                          "(up) or shorter (down) around a frequency.");
-    editPost.setTooltip ("Edit the Post EQ\nDouble-click in the view adds a yellow band: it shapes the tone of the reverb. "
-                         "Double-click near the left or right edge for a low or high cut.");
-    for (auto* b : { &editDecay, &editPost })
-    {
-        b->setClickingTogglesState (true);
-        b->setRadioGroupId (17);
-        addAndMakeVisible (b);
-    }
-    editDecay.setToggleState (true, juce::dontSendNotification);
-    editDecay.onClick = [this] { display.setEditingPost (false); updateStyleButtons(); };
-    editPost.onClick = [this] { display.setEditingPost (true); updateStyleButtons(); };
-
-    range.addItemList ({ "+-9 dB", "+-18 dB", "+-30 dB" }, 1);
-    range.setSelectedId (2, juce::dontSendNotification);
-    range.setTooltip ("Post EQ scale\nThe range of the dB scale on the right of the view.");
-    range.onChange = [this] { display.setGainRange (range.getSelectedId() == 1 ? 9.0f : range.getSelectedId() == 3 ? 30.0f : 18.0f); };
-    addAndMakeVisible (range);
+    gt::setUpEqButton (eqButton, "reverb", [this] (bool on) { showOutputEq (on); });
+    addAndMakeVisible (eqButton);
+    addChildComponent (outputEq);
 
     piano.setTooltip ("Piano\nShows a piano under the view. While it shows, bands you drag snap to notes.");
     piano.onClick = [this] { display.setPiano (piano.getToggleState()); resized(); };
@@ -260,15 +249,6 @@ void ReverbPage::updateStyleButtons()
         row->combo.setEnabled (shimmer);
         row->label.setAlpha (shimmer ? 1.0f : 0.45f);
     }
-    for (auto* b : { &editDecay, &editPost })
-    {
-        const bool on = b->getToggleState();
-        const auto colour = b == &editDecay ? juce::Colour (0xff4aa3ff) : theme::accent;
-        b->setColour (juce::TextButton::buttonColourId, on ? colour.withAlpha (0.85f) : theme::panelLight);
-        b->setColour (juce::TextButton::buttonOnColourId, colour.withAlpha (0.85f));
-        b->setColour (juce::TextButton::textColourOnId, theme::onAccent);
-        b->setColour (juce::TextButton::textColourOffId, theme::text);
-    }
     repaint();
 }
 
@@ -282,6 +262,17 @@ void ReverbPage::visibilityChanged()
 {
     display.visibilityChanged();
     meter.visibilityChanged();
+    outputEq.visibilityChanged();
+}
+
+// The EQ takes the display's place; the display's own options wait.
+void ReverbPage::showOutputEq (bool show)
+{
+    outputEq.setVisible (show);
+    display.setVisible (! show);
+    analyzer.setVisible (! show);
+    piano.setEnabled (! show);
+    meter.toFront (false);
 }
 
 void ReverbPage::resized()
@@ -289,7 +280,7 @@ void ReverbPage::resized()
     auto r = getLocalBounds().reduced (14, 10);
 
     header = r.removeFromTop (30);
-    auto h = header;   // left: on, style, switches; right: EQ choice and view options (about 1000 px in all)
+    auto h = header;   // left: on, style, switches; right: the EQ and view options (about 1000 px in all)
     reverbOn.setBounds (h.removeFromLeft (90));
     h.removeFromLeft (8);
     style.setBounds (h.removeFromLeft (110).reduced (0, 2));
@@ -299,17 +290,15 @@ void ReverbPage::resized()
     trails.setBounds (h.removeFromLeft (70));
     sectionPresets.setBounds (h.removeFromLeft (64).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));
+    eqButton.setBounds (h.removeFromRight (52).reduced (0, 1));
+    h.removeFromRight (10);
     piano.setBounds (h.removeFromRight (66));
-    range.setBounds (h.removeFromRight (84).reduced (0, 2));
-    h.removeFromRight (8);
-    editPost.setBounds (h.removeFromRight (80).reduced (0, 1));
-    h.removeFromRight (4);
-    editDecay.setBounds (h.removeFromRight (96).reduced (0, 1));
 
     r.removeFromTop (8);
     const auto controls = r.removeFromBottom (5 * rowHeight);
     r.removeFromBottom (8);
     display.setBounds (r);
+    outputEq.setBounds (r);
     analyzer.setBounds (r.getRight() - 196, r.getY() + 6, 150, 24);
     meter.setBounds (r.getRight() - 330, r.getY() + 8, 124, 20);
 

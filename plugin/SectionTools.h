@@ -118,4 +118,18 @@ inline void showSectionPresetMenu (TransposeProcessor& proc, juce::Component& bu
                         });
 }
 
+// The EQ button of the Delay and the Reverb: the same place (left of View) and look on both. On: the section's EQ
+// view takes the place of its big view. onToggle gets the new state.
+inline void setUpEqButton (juce::TextButton& b, const juce::String& sectionName, std::function<void (bool)> onToggle)
+{
+    b.setClickingTogglesState (true);
+    b.setTooltip ("EQ\nA parametric EQ on the " + sectionName + " sound only, never on your dry guitar: up to 8 bands, every "
+                  "type, with the spectrum behind the curves. Click again to go back to the " + sectionName + " view.");
+    b.setColour (juce::TextButton::buttonColourId, theme::panelLight);
+    b.setColour (juce::TextButton::buttonOnColourId, theme::accent.withAlpha (0.85f));
+    b.setColour (juce::TextButton::textColourOnId, theme::onAccent);
+    b.setColour (juce::TextButton::textColourOffId, theme::text);
+    b.onClick = [&b, onToggle] { onToggle (b.getToggleState()); };
+}
+
 } // namespace gt

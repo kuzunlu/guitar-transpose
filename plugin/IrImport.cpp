@@ -69,7 +69,7 @@ void set (juce::AudioProcessorValueTreeState& state, const juce::String& id, flo
 std::vector<float> render (tp::ReverbParams p, double fs, double seconds)
 {
     p.mix = 1.0f;
-    p.postEq = {};
+    p.outputEq = {};
     tp::ReverbEngine engine;
     engine.prepare (fs, 512);
     engine.setParams (p);
@@ -204,7 +204,7 @@ juce::String IrImport::apply (const juce::File& file, juce::AudioProcessorValueT
     else
         p.width = 0.3f;
 
-    // Post EQ: the file's tone per octave against our reverb's with these settings, 0 dB at 1 kHz
+    // the EQ: the file's tone per octave against our reverb's with these settings, 0 dB at 1 kHz
     const auto ours = render (p, fs, std::min (12.0, 1.3 * *std::max_element (t60.begin(), t60.end()) + 0.2));
     std::array<double, 7> diff {};
     for (size_t b = 0; b < diff.size(); ++b)
@@ -213,15 +213,23 @@ juce::String IrImport::apply (const juce::File& file, juce::AudioProcessorValueT
     const double postCentres[6] = { 125.0, 250.0, 500.0, 2000.0, 4000.0, 8000.0 };
     const size_t postMeasured[6] = { 0, 1, 2, 4, 5, 6 };
     for (int b = 0; b < 6; ++b)
-        p.postEq[(size_t) b] = { true, b == 0 ? tp::PostBand::lowShelf : b == 5 ? tp::PostBand::highShelf : tp::PostBand::bell,
-                                 (float) (b == 0 ? 150.0 : b == 5 ? 6000.0 : postCentres[b]), 0.0f, b == 0 || b == 5 ? 0.7071f : 1.4f,
-                                 12, tp::PostBand::stereo };
+        p.outputEq[(size_t) b] = { true, b == 0 ? tp::OutputEqBand::lowShelf : b == 5 ? tp::OutputEqBand::highShelf : tp::OutputEqBand::bell,
+                                   (float) (b == 0 ? 150.0 : b == 5 ? 6000.0 : postCentres[b]), 0.0f, b == 0 || b == 5 ? 0.7071f : 1.4f,
+                                   12, tp::OutputEqBand::stereo };
+    auto eqDb = [&p] (double f)
+    {
+        double db = 0.0;
+        for (const auto& e : p.outputEq)
+            if (e.enabled)
+                db += tp::OutputEq::responseDb (e, f, 48000.0);
+        return db;
+    };
     for (int pass = 0; pass < 3; ++pass)
         for (int b = 0; b < 6; ++b)
         {
-            auto& e = p.postEq[(size_t) b];
+            auto& e = p.outputEq[(size_t) b];
             const double want = diff[postMeasured[b]] - ref;
-            const double now = tp::ReverbEngine::postEqResponse (p, postCentres[b], 48000.0);
+            const double now = eqDb (postCentres[b]);
             e.gainDb = (float) juce::jlimit (-18.0, 18.0, e.gainDb + 0.8 * (want - now));
         }
 
@@ -246,14 +254,17 @@ juce::String IrImport::apply (const juce::File& file, juce::AudioProcessorValueT
         set (state, ReverbSection::decayId (b, "Freq"), d.freq);
         set (state, ReverbSection::decayId (b, "Factor"), d.factor * 100.0f);
         set (state, ReverbSection::decayId (b, "Q"), d.q);
-        const auto& e = p.postEq[(size_t) b];
-        set (state, ReverbSection::postId (b, "On"), std::abs (e.gainDb) > 0.3f ? 1.0f : 0.0f);
-        set (state, ReverbSection::postId (b, "Type"), (float) e.type);
-        set (state, ReverbSection::postId (b, "Freq"), e.freq);
-        set (state, ReverbSection::postId (b, "Gain"), e.gainDb);
-        set (state, ReverbSection::postId (b, "Q"), e.q);
-        set (state, ReverbSection::postId (b, "Place"), 0.0f);
+        const auto& e = p.outputEq[(size_t) b];
+        set (state, outeq::id ("rv", b, "On"), std::abs (e.gainDb) > 0.3f ? 1.0f : 0.0f);
+        set (state, outeq::id ("rv", b, "Type"), (float) e.type);
+        set (state, outeq::id ("rv", b, "Freq"), e.freq);
+        set (state, outeq::id ("rv", b, "Gain"), e.gainDb);
+        set (state, outeq::id ("rv", b, "Q"), e.q);
+        set (state, outeq::id ("rv", b, "Place"), 0.0f);
+        set (state, outeq::id ("rv", b, "Byp"), 0.0f);
     }
+    for (int b = 6; b < tp::OutputEq::bands; ++b)   // the import uses six bands: the others start off
+        set (state, outeq::id ("rv", b, "On"), 0.0f);
     state.state.setProperty ("presetName", "IR: " + file.getFileNameWithoutExtension(), nullptr);
     return {};
 }

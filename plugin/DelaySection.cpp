@@ -105,7 +105,7 @@ void DelaySection::addParameters (juce::AudioProcessorValueTreeState::ParameterL
                 toggle ("dlStartRight", "Delay Ping-Pong Start Right", false),
                 choice ("dlLength", "Delay Pattern Length", lengths, 1),
                 choice ("dlGrid", "Delay Rhythm Grid", { "1/4", "1/8", "1/16", "1/32", "1/64" }, 2, false),
-                number ("dlFeedback", "Delay Feedback", 0.0f, 200.0f, 40.0f, "%", 70.0f),
+                number ("dlFeedback", "Delay Feedback", 0.0f, 100.0f, 40.0f, "%"),
                 number ("dlCross", "Delay Cross Feedback", 0.0f, 100.0f, 0.0f, "%"),
                 number ("dlFbBalance", "Delay Feedback Balance", -100.0f, 100.0f, 0.0f, "%"),
                 toggle ("dlInvertL", "Delay Invert Left", false),
@@ -160,7 +160,6 @@ void DelaySection::addParameters (juce::AudioProcessorValueTreeState::ParameterL
                 number ("dlDucking", "Delay Ducking", 0.0f, 100.0f, 0.0f, "%"),
                 number ("dlDuckRelease", "Delay Duck Release", 20.0f, 2000.0f, 300.0f, "ms", 300.0f),
                 choice ("dlRouting", "Delay Filter Routing", { "Serial", "Parallel", "Per Channel" }, 0),
-                toggle ("dlFiltersPost", "Delay Filters After", false),
                 toggle ("dlAutoMute", "Delay Auto Mute Self-Oscillation", true),
                 number ("dlMix", "Delay Mix", 0.0f, 100.0f, 30.0f, "%"),
                 number ("dlWet", "Delay Wet Level", -36.0f, 12.0f, 0.0f, "dB"),
@@ -262,6 +261,7 @@ void DelaySection::addParameters (juce::AudioProcessorValueTreeState::ParameterL
         layout.add (number (sid ("dlSlot", k, "Amount"), n + "Amount", -100.0f, 100.0f, 50.0f, "%"),
                     toggle (sid ("dlSlot", k, "On"), n + "On", true));
     }
+    outeq::addParameters (layout, "dl", "Delay");
 }
 
 DelaySection::P DelaySection::bind (const juce::String& id, bool target)
@@ -278,7 +278,7 @@ DelaySection::P DelaySection::bind (const juce::String& id, bool target)
     return p;
 }
 
-DelaySection::DelaySection (juce::AudioProcessorValueTreeState& s) : state (s)
+DelaySection::DelaySection (juce::AudioProcessorValueTreeState& s) : state (s), outputEq (s, "dl")
 {
     // continuous controls can be modulated; switches and lists cannot (except Freeze and Reverse)
     auto t = [this] (const char* id) { return bind (id, true); };
@@ -352,7 +352,6 @@ DelaySection::DelaySection (juce::AudioProcessorValueTreeState& s) : state (s)
     ducking = t ("dlDucking");
     duckRelease = t ("dlDuckRelease");
     routing = f ("dlRouting");
-    filtersPost = f ("dlFiltersPost");
     autoMute = f ("dlAutoMute");
     mix = t ("dlMix");
     wetLevel = t ("dlWet");
@@ -399,9 +398,9 @@ DelaySection::DelaySection (juce::AudioProcessorValueTreeState& s) : state (s)
     for (int b = 0; b < 6; ++b)
         for (const char* field : { "Freq", "Factor", "Q" })
             bind ("rvDk" + juce::String (b + 1) + field);
-    for (int b = 0; b < 6; ++b)
+    for (int b = 0; b < tp::OutputEq::bands; ++b)
         for (const char* field : { "Freq", "Gain", "Q" })
-            bind ("rvEq" + juce::String (b + 1) + field);
+            bind (outeq::id ("rv", b, field));
     for (size_t i = 0; i < targetList.size(); ++i)
         rawTarget[targetList[i].raw] = (int) i;
     jassert (targetList.size() + tp::mod::slotCount <= modulatedValue.size());
@@ -630,7 +629,6 @@ tp::DelayParams DelaySection::build (double bpm, const float* off) const
                          v (fp.gain), v (fp.q), slopeValues[juce::jlimit (0, 3, (int) v (fp.slope))], v (fp.pan) / 100.0f };
     }
     p.routing = (int) v (routing);
-    p.filtersPost = v (filtersPost) > 0.5f;
     p.autoMute = v (autoMute) > 0.5f;
     p.mix = v (mix) / 100.0f;
     p.wetDb = v (wetLevel);
@@ -640,6 +638,7 @@ tp::DelayParams DelaySection::build (double bpm, const float* off) const
     p.inputPan = v (inputPan) / 100.0f;
     p.outputDb = v (output);
     p.outputPan = v (outputPan) / 100.0f;
+    p.outputEq = outputEq.read();
     return p;
 }
 
@@ -695,6 +694,7 @@ tp::mod::Settings DelaySection::modSettings (const float* off) const
 void DelaySection::prepare (double sampleRate, int maxBlockSize)
 {
     engine.prepare (sampleRate, maxBlockSize);
+    eqTap.prepare (sampleRate, maxBlockSize);
     sources.prepare (sampleRate);
     wet.setSize (2, maxBlockSize, false, false, true);
     dry.setSize (2, maxBlockSize, false, false, true);
@@ -814,6 +814,7 @@ void DelaySection::process (juce::AudioBuffer<float>& buffer, int numSamples, co
     float* outp[] = { wet.getWritePointer (0), wet.getWritePointer (1) };
     size_t nextEvent = 0;
     const int step = routed ? controlBlock : numSamples;
+    float* const tap = eqTap.block();
     for (int start = 0; start < numSamples; start += step)
     {
         const int len = juce::jmin (step, numSamples - start);
@@ -835,8 +836,10 @@ void DelaySection::process (juce::AudioBuffer<float>& buffer, int numSamples, co
         engine.setParams (params);
         const float* i2[] = { in[0] + start, in[1] + start };
         float* o2[] = { outp[0] + start, outp[1] + start };
+        engine.setWetTap (tap != nullptr ? tap + start : nullptr);
         engine.process (i2, o2, len);
     }
+    eqTap.push (numSamples);
     publishModulation();
 
     for (int i = 0; i < numSamples; ++i)

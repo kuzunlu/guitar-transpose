@@ -1,5 +1,7 @@
 #include "Presets.h"
 
+#include "OutputEqParams.h"
+
 namespace
 {
 const juce::String extension = ".gtpreset";
@@ -149,6 +151,7 @@ bool Presets::load (const juce::File& file)
         tree.appendChild (off, nullptr);
     }
     tree.setProperty (nameProperty, xml->getStringAttribute ("name", file.getFileNameWithoutExtension()), nullptr);
+    outeq::upgradeState (tree);   // the Reverb's Post EQ became its EQ (0.5.2)
     state.replaceState (tree);
     currentFile = file;
     if (onLoaded)
@@ -264,6 +267,7 @@ bool Presets::loadSection (const juce::File& file)
     const auto xml = juce::XmlDocument::parse (file);
     if (xml == nullptr || ! xml->hasTagName ("GuitarToolsSection"))
         return false;
+    outeq::upgradeSection (*xml);   // the Reverb's Post EQ became its EQ (0.5.2)
     const auto section = xml->getStringAttribute ("section");
     for (auto* p : state.processor.getParameters())
     {

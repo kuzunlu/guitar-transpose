@@ -431,7 +431,7 @@ void DelayFilterView::paint (juce::Graphics& g)
         g.strokePath (curve (mp, 0), juce::PathStrokeType (1.0f));
     }
     g.setColour (theme::textDim);
-    g.drawText (p.filtersPost ? "Filters after the loop" : "Filters in the loop", juce::Rectangle<float> (r.getX() + 6.0f, r.getY() + 2.0f, 200.0f, 14.0f),
+    g.drawText ("Filters in the loop", juce::Rectangle<float> (r.getX() + 6.0f, r.getY() + 2.0f, 200.0f, 14.0f),
                 juce::Justification::centredLeft);
 
     // dots (bypassed filters too: hollow)

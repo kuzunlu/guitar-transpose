@@ -5,6 +5,8 @@
 #include <memory>
 #include <vector>
 
+#include "tp/OutputEq.h"
+
 namespace tp
 {
 
@@ -21,29 +23,12 @@ struct DecayBand
     bool operator==(const DecayBand&) const = default;
 };
 
-// One band of the Post EQ on the reverb sound.
-struct PostBand
-{
-    enum Type { bell = 0, lowShelf, highShelf, lowCut, highCut };
-    enum Placement { stereo = 0, left, right, mid, side };
-    bool enabled = false;
-    int type = bell;
-    float freq = 1000.0f;   // Hz
-    float gainDb = 0.0f;    // bell and shelves, -30 ... +30
-    float q = 0.7071f;
-    int slope = 12;         // cuts: 6, 12, 18, 24, 30, 36, 48, 72 or 96 dB per octave
-    int placement = stereo;
-
-    bool operator==(const PostBand&) const = default;
-};
-
 // Reverb parameters (PLAN.md section 17). The feature set of FabFilter Pro-R 2 and more, our own sound.
 struct ReverbParams
 {
     // Modern, Vintage and Plate as in Pro-R 2; Chamber, Spring and Shimmer are extra.
     enum Style { modern = 0, vintage, plate, chamber, spring, shimmer };
     static constexpr int decayBands = 6;
-    static constexpr int postBands = 6;
 
     int style = modern;
     float space = 0.5f;        // 0 ... 1: small ambience (0.2 s) ... cathedral (10 s), room size and decay together
@@ -57,7 +42,6 @@ struct ReverbParams
     float mix = 0.25f;        // 0 ... 1
     bool freeze = false;      // endless tail: no losses, no new input
     std::array<DecayBand, decayBands> decayEq {};
-    std::array<PostBand, postBands> postEq {};
     float ducking = 0.0f;     // 0 ... 1: how far the reverb ducks while the input plays (up to 24 dB)
     bool gate = false;        // Auto Gate: cuts the reverb after the input stops
     float gateHoldMs = 300.0f;
@@ -65,6 +49,7 @@ struct ReverbParams
     float outputDb = 0.0f, outputPan = 0.0f;   // after the section
     float shimmerAmount = 0.5f;   // Shimmer style: 0 ... 1, how much of the tail is pitched on every pass
     float shimmerPitch = 12.0f;   // Shimmer style: semitones, -12 ... +24
+    OutputEq::Bands outputEq {};  // the EQ on the reverb sound only (never the dry), before Ducking and Width
 
     bool operator==(const ReverbParams&) const = default;
 };
@@ -86,11 +71,12 @@ public:
 
     // in and out: 2 channels; out may be the same buffers as in. Before prepare() it does nothing.
     void process(const float* const* in, float* const* out, int numSamples);
+    // Where process() also writes the reverb sound alone (mono, after the EQ), for the EQ's view;
+    // nullptr = nowhere. It must hold numSamples.
+    void setWetTap(float* mono);
 
     // The decay time the engine aims for at a frequency, in seconds (for the display and the tests).
     static double targetDecay(const ReverbParams& params, double freq);
-    // The Post EQ's response at a frequency, in dB, for one placement (stereo = what both sides get).
-    static double postEqResponse(const ReverbParams& params, double freq, double sampleRate);
 
 private:
     struct Impl;

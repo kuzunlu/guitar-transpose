@@ -6,6 +6,7 @@
 
 #include "IrImport.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "OutputEqView.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
@@ -346,14 +347,21 @@ TEST_CASE("Plugin: with Trails, the reverb stops once its tail is silent")
     CHECK(! p.proc->reverbSection().isRunning());
 }
 
-TEST_CASE("Plugin: the safety limiter keeps 200 % feedback under -0.3 dB, and can be switched off")
+TEST_CASE("Plugin: Feedback goes up to 100 %, no more")
+{
+    Plugin p;
+    p.set("dlFeedback", 200.0f);
+    CHECK(p.get("dlFeedback") == 100.0f);
+}
+
+TEST_CASE("Plugin: the safety limiter keeps full feedback under -0.3 dB, and can be switched off")
 {
     for (bool limiter : { true, false })
     {
         Plugin p;
         p.set("delayOn", 1.0f);
         p.set("dlTime", 30.0f);
-        p.set("dlFeedback", 200.0f);
+        p.set("dlFeedback", 100.0f);
         p.set("dlMix", 100.0f);
         p.set("dlOutput", 12.0f);
         p.set("safetyLimiter", limiter ? 1.0f : 0.0f);
@@ -492,6 +500,124 @@ TEST_CASE("Plugin: a project saved by 0.2.0 (no Delay settings) opens with the D
     CHECK(finite(out));
 }
 
+TEST_CASE("Plugin: a project saved by 0.5.1 opens with the Reverb's Post EQ moved into its EQ, with its slots and MIDI links")
+{
+    Plugin p;
+    juce::XmlElement old("TransposeState");
+    auto add = [&old](const juce::String& id, double v)
+    {
+        auto* e = old.createNewChildElement("PARAM");
+        e->setAttribute("id", id);
+        e->setAttribute("value", v);
+    };
+    add("reverbOn", 1.0);
+    // Post EQ band 1: a 24 dB/oct low cut (its Q was stored but did nothing); band 3: a dip on the mid
+    for (const auto& [field, value] : { std::pair { "On", 1.0 }, { "Type", 3.0 }, { "Freq", 150.0 }, { "Q", 0.71 }, { "Slope", 3.0 } })
+        add(juce::String("rvEq1") + field, value);
+    for (const auto& [field, value] : { std::pair { "On", 1.0 }, { "Type", 0.0 }, { "Freq", 2500.0 }, { "Gain", -4.0 }, { "Q", 1.5 }, { "Place", 3.0 } })
+        add(juce::String("rvEq3") + field, value);
+    auto* mod = old.createNewChildElement("DelayMod");
+    mod->setAttribute("s0src", 1);
+    mod->setAttribute("s0dst", "rvEq3Freq");   // an XLFO moved the Post EQ's band 3
+    auto* links = old.createNewChildElement("MIDI");
+    links->setAttribute("links", "20:rvEq3Gain");
+    links->setAttribute("enabled", 1);
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(old, block);
+    p.proc->setStateInformation(block.getData(), (int) block.getSize());
+
+    CHECK(p.get("rvOq1On") == 1.0f);
+    CHECK(p.get("rvOq1Type") == (float) tp::OutputEqBand::lowCut);
+    CHECK(p.get("rvOq1Freq") == 150.0f);
+    CHECK(p.get("rvOq1Slope") == 3.0f);
+    CHECK(std::abs(p.get("rvOq1Q") - 0.7071f) < 0.001f);   // a plain cut, as it sounded
+    CHECK(p.get("rvOq3On") == 1.0f);
+    CHECK(p.get("rvOq3Gain") == -4.0f);
+    CHECK(std::abs(p.get("rvOq3Q") - 1.5f) < 0.001f);
+    CHECK(p.get("rvOq3Place") == 3.0f);
+    CHECK(p.get("rvOq2On") == 0.0f);
+    CHECK(p.proc->delaySection().slotTargetId(0) == "rvOq3Freq");
+    CHECK(p.proc->midiLearn().toTree().getProperty("links").toString() == "20:rvOq3Gain");
+    // and the EQ is really on the reverb sound
+    const auto params = p.proc->reverbSection().currentParams(120.0);
+    CHECK(params.outputEq[0].enabled);
+    CHECK(params.outputEq[2].placement == tp::OutputEqBand::mid);
+}
+
+TEST_CASE("Plugin: a project saved by 0.5.1 with the Delay's \"Filters after\" on gets those filters in the Delay's EQ")
+{
+    auto open = [](bool filtersAfter)
+    {
+        auto p = std::make_unique<Plugin>();
+        juce::XmlElement old("TransposeState");
+        auto add = [&old](const juce::String& id, double v)
+        {
+            auto* e = old.createNewChildElement("PARAM");
+            e->setAttribute("id", id);
+            e->setAttribute("value", v);
+        };
+        add("delayOn", 1.0);
+        add("dlFiltersPost", filtersAfter ? 1.0 : 0.0);
+        add("dlRouting", 2.0);   // per channel: filter 1 on the left line, filter 2 on the right
+        for (const auto& [field, value] : { std::pair { "On", 1.0 }, { "Shape", 0.0 }, { "Freq", 3000.0 }, { "Slope", 2.0 }, { "Q", 0.7071 } })
+            add(juce::String("dlFlt1") + field, value);   // a 24 dB/oct low pass
+        for (const auto& [field, value] : { std::pair { "On", 1.0 }, { "Shape", 3.0 }, { "Freq", 800.0 }, { "Gain", 5.0 }, { "Q", 2.0 } })
+            add(juce::String("dlFlt2") + field, value);   // a bell
+        juce::MemoryBlock block;
+        juce::AudioProcessor::copyXmlToBinary(old, block);
+        p->proc->setStateInformation(block.getData(), (int) block.getSize());
+        return p;
+    };
+
+    auto moved = open(true);
+    auto& p = *moved;
+    CHECK(p.get("dlOq1On") == 1.0f);
+    CHECK(p.get("dlOq1Type") == (float) tp::OutputEqBand::highCut);
+    CHECK(p.get("dlOq1Freq") == 3000.0f);
+    CHECK(p.get("dlOq1Slope") == 3.0f);   // 24 dB/oct in the EQ's list
+    CHECK(p.get("dlOq1Place") == (float) tp::OutputEqBand::left);
+    CHECK(p.get("dlOq2On") == 1.0f);
+    CHECK(p.get("dlOq2Type") == (float) tp::OutputEqBand::bell);
+    CHECK(p.get("dlOq2Gain") == 5.0f);
+    CHECK(std::abs(p.get("dlOq2Q") - 2.0f) < 0.001f);
+    CHECK(p.get("dlOq2Place") == (float) tp::OutputEqBand::right);
+    CHECK(p.get("dlFlt1On") == 0.0f);   // no longer in the loop as well
+    CHECK(p.get("dlFlt2On") == 0.0f);
+
+    auto kept = open(false);   // the filters were in the loop: they stay there
+    CHECK(kept->get("dlFlt1On") == 1.0f);
+    CHECK(kept->get("dlFlt2On") == 1.0f);
+    CHECK(kept->get("dlOq1On") == 0.0f);
+}
+
+TEST_CASE("Plugin: a Reverb section preset saved by 0.5.1 loads its Post EQ into the Reverb's EQ")
+{
+    Plugin p;
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("GuitarToolsPluginTests");
+    folder.deleteRecursively();
+    p.proc->presets().folderOverride = folder;
+    juce::XmlElement old("GuitarToolsSection");
+    old.setAttribute("section", "Reverb");
+    old.setAttribute("name", "Old room");
+    for (const auto& [id, value] : { std::pair { "rvSpace", 44.0 }, { "rvEq2On", 1.0 }, { "rvEq2Type", 2.0 }, { "rvEq2Freq", 800.0 },
+                                     { "rvEq2Gain", 3.0 } })
+    {
+        auto* e = old.createNewChildElement("Param");
+        e->setAttribute("id", id);
+        e->setAttribute("value", value);
+    }
+    const auto file = folder.getChildFile("Old room.gtsection");
+    REQUIRE(folder.createDirectory());
+    REQUIRE(old.writeTo(file));
+    REQUIRE(p.proc->presets().loadSection(file));
+    CHECK(p.get("rvSpace") == 44.0f);
+    CHECK(p.get("rvOq2On") == 1.0f);
+    CHECK(p.get("rvOq2Type") == (float) tp::OutputEqBand::highShelf);
+    CHECK(p.get("rvOq2Freq") == 800.0f);
+    CHECK(p.get("rvOq2Gain") == 3.0f);
+    folder.deleteRecursively();
+}
+
 TEST_CASE("Plugin: Tone match is a fixed EQ, old presets load without it, and Learn sets the pickup once")
 {
     std::vector<float> x((size_t) (48000 * 1.5));
@@ -563,6 +689,8 @@ TEST_CASE("Plugin: section presets change only their own section")
     p.set("dlTime", 222.0f);
     p.set("dlMix", 61.0f);
     p.set("rvSpace", 33.0f);
+    p.set("dlOq3On", 1.0f);
+    p.set("dlOq3Freq", 700.0f);
     p.proc->delaySection().setSlotRouting(3, 1, "dlTime");
     REQUIRE(p.proc->presets().saveSection("Delay", "Test delay"));
     REQUIRE(p.proc->presets().sectionPresets("Delay").size() == 1);
@@ -570,10 +698,14 @@ TEST_CASE("Plugin: section presets change only their own section")
     p.set("dlTime", 900.0f);
     p.set("dlMix", 10.0f);
     p.set("rvSpace", 80.0f);
+    p.set("dlOq3On", 0.0f);
+    p.set("dlOq3Freq", 3000.0f);
     p.proc->delaySection().setSlotRouting(3, 0, {});
     REQUIRE(p.proc->presets().loadSection(p.proc->presets().sectionPresets("Delay")[0]));
     CHECK(p.get("dlTime") == 222.0f);
     CHECK(p.get("dlMix") == 61.0f);
+    CHECK(p.get("dlOq3On") == 1.0f);   // the Output EQ is part of the section
+    CHECK(p.get("dlOq3Freq") == 700.0f);
     CHECK(p.get("rvSpace") == 80.0f);   // the Reverb is not touched
     CHECK(p.proc->delaySection().slotSource(3) == 1);
     CHECK(p.proc->delaySection().slotTargetId(3) == "dlTime");
@@ -853,7 +985,7 @@ TEST_CASE("Plugin: MIDI Learn links a CC to the control touched last, and the CC
     move.addEvent(juce::MidiMessage::controllerEvent(1, 20, 127), 0);
     runWithMidi(p, 512, move);
     pump(200);
-    CHECK(p.get("dlFeedback") == 200.0f);
+    CHECK(p.get("dlFeedback") == 100.0f);   // CC 127: the top of the range
     learn.clear(-1);
 }
 
@@ -1700,4 +1832,128 @@ TEST_CASE("Plugin window: a view measures only while its tab shows")
     p.set("cpView", 0.0f);   // the View switch off
     pump(50);
     CHECK(! comp.viewWanted.load());
+}
+
+TEST_CASE("Plugin window: a slider goes up when dragged right or up, and down when dragged left or down")
+{
+    Plugin p;
+    Window w(p);
+    w.showTab(MainView::tabReverb);
+    std::function<gt::FineSlider*(juce::Component*)> shown = [&](juce::Component* root) -> gt::FineSlider*
+    {
+        for (auto* c : root->getChildren())
+        {
+            if (auto* s = dynamic_cast<gt::FineSlider*>(c); s != nullptr && s->isShowing() && ! s->isRotary())
+                return s;
+            if (auto* s = shown(c))
+                return s;
+        }
+        return nullptr;
+    };
+    auto* slider = shown(w.editor.get());
+    REQUIRE(slider != nullptr);
+    slider->setValue(slider->proportionOfLengthToValue(0.5), juce::sendNotificationSync);
+    const juce::Point<int> at { 20, slider->getHeight() / 2 };
+    auto dragBy = [&](int dx, int dy)
+    {
+        const double before = slider->valueToProportionOfLength(slider->getValue());
+        w.drag(*slider, at, *slider, at + juce::Point<int>(dx, dy));
+        return slider->valueToProportionOfLength(slider->getValue()) - before;
+    };
+    CHECK(dragBy(30, 0) > 0.05);
+    CHECK(dragBy(0, -30) > 0.05);
+    CHECK(dragBy(-30, 0) < -0.05);
+    CHECK(dragBy(0, 30) < -0.05);
+    // the same distance moves the same amount either way
+    const double right = dragBy(30, 0), up = dragBy(0, -30);
+    CHECK(std::abs(right - up) < 0.01);
+}
+
+TEST_CASE("Plugin window: the EQ button of the Delay and the Reverb shows the EQ in the big view; a double-click adds a band")
+{
+    Plugin p;
+    Window w(p);
+    std::function<OutputEqView*(juce::Component*)> shown = [&](juce::Component* root) -> OutputEqView*
+    {
+        for (auto* c : root->getChildren())
+        {
+            if (auto* v = dynamic_cast<OutputEqView*>(c); v != nullptr && v->isShowing())
+                return v;
+            if (auto* v = shown(c))
+                return v;
+        }
+        return nullptr;
+    };
+    // both pages have an "EQ" button: the one on the tab that shows
+    std::function<juce::Button*(juce::Component*)> eqButton = [&](juce::Component* root) -> juce::Button*
+    {
+        for (auto* c : root->getChildren())
+        {
+            if (auto* b = dynamic_cast<juce::Button*>(c); b != nullptr && b->isShowing() && b->getButtonText() == "EQ")
+                return b;
+            if (auto* b = eqButton(c))
+                return b;
+        }
+        return nullptr;
+    };
+    auto& delayTap = p.proc->delaySection().eqTap;
+    auto& reverbTap = p.proc->reverbSection().eqTap;
+
+    w.showTab(MainView::tabDelay);
+    CHECK(shown(w.editor.get()) == nullptr);   // the echo and filter views show first
+    CHECK(! delayTap.wanted.load());
+    REQUIRE(eqButton(w.editor.get()) != nullptr);
+    eqButton(w.editor.get())->triggerClick();
+    pump(50);
+    auto* delayEq = shown(w.editor.get());
+    REQUIRE(delayEq != nullptr);
+    CHECK(delayTap.wanted.load());
+    CHECK(! p.proc->delaySection().viewWanted.load());   // the echo and filter views wait
+    const auto middle = delayEq->getLocalBounds().getCentre();
+    w.doubleClick(*delayEq, middle);
+    CHECK(p.get("dlOq1On") == 1.0f);
+    CHECK(p.get("dlOq1Type") == (float) tp::OutputEqBand::bell);
+    CHECK(std::abs(std::log2(p.get("dlOq1Freq") / 632.0f)) < 0.2f);   // the middle of 20 Hz ... 20 kHz
+    w.drag(*delayEq, delayEq->dotOf(0).toInt(), *delayEq, delayEq->dotOf(0).toInt() + juce::Point<int>(0, -20));
+    CHECK(p.get("dlOq1Gain") > 3.0f);   // dragged up: a boost
+    CHECK(p.get("rvOq1On") == 0.0f);    // the Reverb's own EQ is not touched
+
+    w.showTab(MainView::tabReverb);
+    CHECK(! delayTap.wanted.load());
+    CHECK(! reverbTap.wanted.load());   // the reverb view shows first
+    CHECK(p.proc->reverbSection().viewWanted.load());
+    REQUIRE(eqButton(w.editor.get()) != nullptr);
+    eqButton(w.editor.get())->triggerClick();
+    pump(50);
+    auto* reverbEq = shown(w.editor.get());
+    REQUIRE(reverbEq != nullptr);
+    CHECK(reverbTap.wanted.load());
+    CHECK(! p.proc->reverbSection().viewWanted.load());
+    w.doubleClick(*reverbEq, { 12, reverbEq->getHeight() / 2 });   // near the left edge: a low cut
+    CHECK(p.get("rvOq1On") == 1.0f);
+    CHECK(p.get("rvOq1Type") == (float) tp::OutputEqBand::lowCut);
+    eqButton(w.editor.get())->triggerClick();   // again: back to the reverb view
+    pump(50);
+    CHECK(! reverbTap.wanted.load());
+    CHECK(p.proc->reverbSection().viewWanted.load());
+}
+
+TEST_CASE("Plugin window: opens at the saved size and does not write the settings file")
+{
+    // only reads the user's settings file: the window may save its size only when someone resizes it
+    juce::PropertiesFile::Options o;
+    o.applicationName = "Guitar Tools";
+    o.folderName = "Kursat";
+    o.filenameSuffix = ".settings";
+    const auto file = o.getDefaultFile();
+    const auto before = file.loadFileAsString();
+    const auto saved = juce::jlimit(0.5, 3.0, juce::PropertiesFile(o).getDoubleValue("windowScale", 1.0));
+
+    for (int opening = 0; opening < 2; ++opening)   // closed and opened again, as when the host hides the window
+    {
+        Plugin p;
+        Window w(p);
+        CHECK(w.editor->getWidth() == juce::roundToInt(MainView::width * saved));
+    }
+    CHECK(file.loadFileAsString() == before);
 }

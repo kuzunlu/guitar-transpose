@@ -1,11 +1,12 @@
 #pragma once
 
 #include "Controls.h"
+#include "OutputEqView.h"
 #include "PluginProcessor.h"
 #include "ReverbDisplay.h"
 #include "SectionTools.h"
 
-// The Reverb tab: a header row (on/off, style, freeze, gate, which EQ to edit, view options), the display,
+// The Reverb tab: a header row (on/off, style, freeze, gate, the EQ button, view options), the display (or the EQ),
 // and every knob as a labelled slider in four columns.
 class ReverbPage final : public juce::Component
 {
@@ -57,6 +58,7 @@ private:
 
     TransposeProcessor& proc;
     ReverbDisplay display;
+    OutputEqView outputEq;   // in place of the display while the EQ button is on
 
     juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, viewOn { "View" },
         piano { "Piano" }, trails { "Trails" };
@@ -67,8 +69,9 @@ private:
     std::unique_ptr<ComboAttachment> styleComboAttachment;
     Row* shimmerRow = nullptr;
     Row* pitchRow = nullptr;
-    juce::TextButton editDecay { "Decay EQ" }, editPost { "Post EQ" };
-    juce::ComboBox range, analyzer;
+    juce::TextButton eqButton { "EQ" };
+    void showOutputEq (bool show);
+    juce::ComboBox analyzer;
     std::unique_ptr<juce::ParameterAttachment> analyzerAttachment;
     std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;
     std::unique_ptr<juce::ParameterAttachment> styleAttachment, viewAttachment;
