@@ -3,6 +3,7 @@ add_executable(tp_tests
     DelayEngineTests.cpp
     DelayLineTests.cpp
     DoublerEngineTests.cpp
+    EnvelopeFilterTests.cpp
     LiveEngineTests.cpp
     LoudnessTests.cpp
     ModulationTests.cpp
@@ -11,7 +12,8 @@ add_executable(tp_tests
     RatesTests.cpp
     ReverbEngineTests.cpp
     SignalsmithEngineTests.cpp
-    ToneMatchTests.cpp)
+    ToneMatchTests.cpp
+    TremoloTests.cpp)
 
 target_link_libraries(tp_tests PRIVATE tp_core Catch2::Catch2WithMain)
 # white-box tests of tp_core's internal parts (core/src)
@@ -36,6 +38,10 @@ target_sources(tp_plugin_tests PRIVATE
     ${PLUGIN_DIR}/CompressorSection.cpp
     ${PLUGIN_DIR}/CompressorPage.cpp
     ${PLUGIN_DIR}/CompressorDisplay.cpp
+    ${PLUGIN_DIR}/EnvelopeFilterSection.cpp
+    ${PLUGIN_DIR}/EnvelopeFilterPage.cpp
+    ${PLUGIN_DIR}/TremoloSection.cpp
+    ${PLUGIN_DIR}/TremoloPage.cpp
     ${PLUGIN_DIR}/OutputEqParams.cpp
     ${PLUGIN_DIR}/OutputEqView.cpp
     ${PLUGIN_DIR}/ReverbDisplay.cpp

@@ -16,7 +16,9 @@ TransposeProcessor::TransposeProcessor()
       params (*this, nullptr, "TransposeState", createParameters()),
       reverb (params),
       delay (params),
-      compressor (params)
+      compressor (params),
+      envFilter (params),
+      tremolo (params)
 {
     transposeParam = params.getRawParameterValue ("transpose");
     fineParam = params.getRawParameterValue ("fine");
@@ -115,6 +117,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
     ReverbSection::addParameters (layout);
     DelaySection::addParameters (layout);
     CompressorSection::addParameters (layout);
+    EnvelopeFilterSection::addParameters (layout);
+    TremoloSection::addParameters (layout);
     return layout;
 }
 
@@ -176,6 +180,8 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     reverb.prepare (sampleRate, samplesPerBlock);
     delay.prepare (sampleRate, samplesPerBlock);
     compressor.prepare (sampleRate, samplesPerBlock, channels);
+    envFilter.prepare (sampleRate, samplesPerBlock, channels);
+    tremolo.prepare (sampleRate, samplesPerBlock, channels);
     limiter.prepare (sampleRate);
     transposeRunning = doublerRunning = false;
 
@@ -191,6 +197,8 @@ void TransposeProcessor::releaseResources()
     reverb.reset();
     delay.reset();
     compressor.reset();
+    envFilter.reset();
+    tremolo.reset();
 }
 
 bool TransposeProcessor::transposeWanted() const
@@ -287,6 +295,11 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
                             { transport.bpm, transport.beats, transport.playing }, midiMessages, bypassed);
     }
     peak (sectionLevels[levelCompressor].out, buffer, numSamples);
+
+    // Envelope filter (PLAN 21.2), after the Compressor. No latency; it works on mono tracks too.
+    peak (sectionLevels[levelFilter].in, buffer, numSamples);
+    envFilter.process (buffer, channels, numSamples, { transport.bpm, transport.beats, transport.playing }, bypassed);
+    peak (sectionLevels[levelFilter].out, buffer, numSamples);
     peak (sectionLevels[levelTranspose].in, buffer, numSamples);
 
     // Off, or at 0 st / 0 cents, the plugin outputs the input undelayed: the section adds no latency then.
@@ -386,6 +399,11 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (doublerRunning && ! doublerOn && ! doublerAmount.isSmoothing())
         doublerRunning = false;   // faded out: stop running
     peak (sectionLevels[levelDoubler].out, buffer, numSamples);
+
+    // Tremolo (PLAN 21.1), after the doubler and before the echoes, so the echoes repeat the pulsing. No latency.
+    peak (sectionLevels[levelTremolo].in, buffer, numSamples);
+    tremolo.process (buffer, channels, numSamples, { transport.bpm, transport.beats, transport.playing }, bypassed);
+    peak (sectionLevels[levelTremolo].out, buffer, numSamples);
 
     // Delay (PLAN 18) and Reverb (PLAN 17), after the doubler, in the order the switch sets.
     auto runDelay = [&]

@@ -356,6 +356,36 @@ int main (int argc, char* argv[])
         b->triggerClick();
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("reverb-eq.png"));
+    if (auto* b = findShowingButton (editor.get(), "EQ"))
+        b->triggerClick();
+
+    // the Tremolo tab: Standard with the right side a quarter cycle ahead, then Harmonic
+    set (proc, "reverbOn", 0.0f);
+    set (proc, "tremOn", 1.0f);
+    set (proc, "tmDepth", 70.0f);
+    set (proc, "tmRate", 4.0f);
+    set (proc, "tmStereo", 90.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (MainView::tabTremolo);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("tremolo.png"));
+    set (proc, "tmType", 3.0f);
+    set (proc, "tmStereo", 0.0f);
+    set (proc, "tmDepth", 85.0f);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("tremolo-harmonic.png"));
+
+    // the Envelope filter tab: the classic resonant low pass, opened by the picks
+    set (proc, "tremOn", 0.0f);
+    set (proc, "envFilterOn", 1.0f);
+    set (proc, "efResonance", 70.0f);
+    set (proc, "efFrom", 300.0f);
+    set (proc, "efTo", 2500.0f);
+    set (proc, "efSens", -6.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (MainView::tabFilter);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("envelope-filter.png"));
     editor->removeFromDesktop();
 
     editor.reset();

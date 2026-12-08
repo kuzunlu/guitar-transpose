@@ -1581,3 +1581,54 @@ Released as 0.5.2.
 Known problem, for later (user, 2026-12-07): **Live transpose with vibrato and bends** "fucks up really badly with a
 lot of artifacts", vibrato most of all. The Live engine is tuned on steady notes; it needs tests with moving pitch
 (vibrato 5-7 Hz, +-50 cents; bends of 1-2 semitones over 100-300 ms) before any fix.
+
+## 21. Tremolo and Envelope filter (user request 2026-12-08)  **[BUILT AND TESTED 2026-12-08 — not released yet]**
+
+User: "I also want a tremolo effect and envelope filter/auto wah effect". Answers (2026-12-08): pedalboard order,
+full features like the other sections, one tab each. No product to match was named, so the feature lists are mine,
+built from what tremolo and envelope-filter pedals and plugins commonly offer. Our own names, sound and look.
+
+Chain: Compressor -> **Envelope filter** -> Transpose -> Doubler -> **Tremolo** -> Delay <-> Reverb.
+Both: on/off with a 20 ms fade, no CPU when off, **no latency**, work on mono tracks, a section meter, section
+presets, factory presets, MIDI Learn and Undo as everywhere. Tabs: Compressor, Envelope Filter, Transpose & Doubler,
+Tremolo, Delay, Reverb, Studio render.
+
+### 21.1 Tremolo (`core/src/TremoloEngine.cpp`, parameters `tremOn`, `tm...`)
+| Group | Controls |
+|---|---|
+| Type | Standard (clean volume), Optical (a lamp and a light cell: the volume drops fast and comes back slowly), Bias (tube-amp style: the volume moves in dB, a little warmth on the loud part), Harmonic (lows and highs move in turn, split at Crossover), Pan (the sound moves left and right; a mono track gets Standard) |
+| Wave | Shape (sine, triangle, square, ramp up, ramp down, random), Smooth (rounds the hard edges), Symmetry (moves the quiet point earlier or later), Phase (where the wave starts) |
+| Speed | Rate 0.1 ... 20 Hz, or Sync to the tempo (2/1 ... 1/32, dotted and triplet), locked to the song position |
+| Depth | 0 ... 100 % |
+| Stereo | Stereo phase 0 ... 180 deg (the right side runs ahead; 180 = left and right take turns) |
+| Playing | Restart on pick (the wave starts again at each pick), Rise (the depth grows after each pick, 0 ... 2 s), Sensitivity, Dynamics -> Depth (+-100 %), Dynamics -> Rate (+-100 %, up to 4x faster or slower) |
+| Harmonic (user 2026-12-08: "harmonic tremolo with its own settings") | Crossover 100 ... 3000 Hz, Split Vintage (12 dB/oct, gentle) or Clean (24 dB/oct), Balance +-100 % (more movement in the lows or in the highs). Shown only with Type Harmonic |
+| Output | Output level +-24 dB |
+| View | One cycle of the wave with dots for left and right, and a level history |
+
+Maths: the wave w is 0 ... 1 (1 = full volume, the wave starts at the top). Standard: g = 1 - d(1 - w).
+Bias: g = max(1 - d, 0.01)^(1 - w), the same quietest point as Standard but in dB. Pan: pos = d(2w - 1),
+gL = sqrt2 cos((pos + 1) pi/4), gR = sqrt2 sin(...) (constant power). Harmonic: Linkwitz-Riley split, 24 dB (Clean) or
+12 dB (Vintage, highs inverted), lows + highs = all-pass. gLow = 1 - dL(1 - w), gHigh = 1 - dH w, with
+dL = d min(1, 1 - b), dH = d min(1, 1 + b) for Balance b. The gain is smoothed over 1 ms (no clicks).
+
+### 21.2 Envelope filter (`core/src/EnvelopeFilterEngine.cpp`, parameters `envFilterOn`, `ef...`)
+| Group | Controls |
+|---|---|
+| Control | Envelope (your playing opens the filter), LFO (auto wah: a wave moves it), Pedal (a knob you can MIDI-learn to an expression pedal: a wah pedal) |
+| Filter | Type: Wah, Low pass, Band pass, High pass, Peak, Notch. Slope 12 or 24 dB/oct (low, band, high pass). Resonance. Drive (grit before the filter) |
+| Range | From and To frequency: the sweep goes between them (log scale) |
+| Envelope | Sensitivity, Attack, Release, Direction (Up: harder = higher; Down: harder = lower) |
+| LFO | Shape, Rate or Sync, Phase, Stereo phase |
+| Output | Mix, Output level |
+| View | The filter's curve right now, the range, an envelope bar, and a history of the frequency |
+
+Maths: position p 0 ... 1 -> f = from (to / from)^p. Envelope: a peak follower (Attack, Release) of the louder
+side after Sensitivity, p = (dB + 54) / 48, clipped to 0 ... 1. Filter: a state-variable filter (stable while it
+moves), Q = 0.5 x 24^resonance (0.5 ... 12).
+
+### 21.3 Tests
+Engine: the wave shapes; Standard / Bias / Pan / Harmonic against their formulas; sync locked to the song; stereo
+phase; Optical falls faster than it rises; restart and Rise after a pick; dynamics; no clicks. Filter: measured
+response against the formula; the envelope moves the frequency up (or down); the LFO; Mix 0 = the input; stays
+stable at full resonance. Plugin: off = the input unchanged, no latency when on, section presets, the tabs.

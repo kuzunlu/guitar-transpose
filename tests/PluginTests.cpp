@@ -756,7 +756,7 @@ TEST_CASE("Plugin: every section on, at every sample rate and with uneven block 
 {
     const double fs = GENERATE(44100.0, 48000.0, 96000.0, 192000.0);
     Plugin p(fs, 1024);
-    for (const char* id : { "transposeOn", "doubler", "delayOn", "reverbOn", "dlLfo1On", "compOn" })
+    for (const char* id : { "transposeOn", "doubler", "delayOn", "reverbOn", "dlLfo1On", "compOn", "envFilterOn", "tremOn" })
         p.set(id, 1.0f);
     p.set("cpOversampling", 2.0f);
     p.set("cpMaxLookahead", 2.0f);
@@ -821,7 +821,7 @@ TEST_CASE("Plugin: the Delay and Reverb give the same sound for any block size")
 TEST_CASE("Plugin: a mono track plays (the Doubler, Delay and Reverb need stereo and stay out)")
 {
     Plugin p(48000.0, 512, 1);
-    for (const char* id : { "doubler", "delayOn", "reverbOn" })
+    for (const char* id : { "doubler", "delayOn", "reverbOn", "envFilterOn", "tremOn" })
         p.set(id, 1.0f);
     const auto out = p.run(noise(0.5, p.fs));
     CHECK(out.getNumChannels() == 1);
@@ -1583,7 +1583,7 @@ struct Window
 TEST_CASE("Plugin window: open while audio runs on another thread, on every tab, with the views and modulation live")
 {
     Plugin p;
-    for (const char* id : { "doubler", "delayOn", "reverbOn", "dlLfo1On", "dlEg1On", "dlXy1On", "compOn", "cpSc1On" })
+    for (const char* id : { "doubler", "delayOn", "reverbOn", "dlLfo1On", "dlEg1On", "dlXy1On", "compOn", "cpSc1On", "envFilterOn", "tremOn" })
         p.set(id, 1.0f);
     p.proc->delaySection().setSlotRouting(0, 1, "dlFlt1Freq");
     p.proc->delaySection().setSlotRouting(1, 1, "rvSpace");
@@ -1607,7 +1607,8 @@ TEST_CASE("Plugin window: open while audio runs on another thread, on every tab,
             ++blocks;
         }
     });
-    for (int tab : { MainView::tabCompressor, MainView::tabTranspose, MainView::tabDelay, MainView::tabReverb, MainView::tabDelay })
+    for (int tab : { MainView::tabCompressor, MainView::tabFilter, MainView::tabTranspose, MainView::tabTremolo, MainView::tabDelay,
+                     MainView::tabReverb, MainView::tabDelay })
     {
         w.showTab(tab);
         pump(600);
@@ -1958,4 +1959,156 @@ TEST_CASE("Plugin window: opens at the saved size and does not write the setting
         CHECK(w.editor->getWidth() == juce::roundToInt(MainView::width * saved));
     }
     CHECK(file.loadFileAsString() == before);
+}
+
+// ================================================================================================ Tremolo and Envelope filter (PLAN 21)
+
+TEST_CASE("Plugin: the Tremolo pulses and the Envelope filter filters, with no latency; switched off they leave no trace")
+{
+    Plugin p;
+    p.set("tremOn", 1.0f);
+    p.set("tmDepth", 100.0f);
+    p.set("tmRate", 4.0f);
+    const std::vector<float> steady((size_t) p.fs, 0.25f);
+    auto out = p.run(steady);
+    CHECK(p.proc->getLatencySamples() == 0);
+    float lo = 1.0f, hi = 0.0f;
+    for (int i = (int) (0.1 * p.fs); i < out.getNumSamples(); ++i)
+    {
+        lo = std::min(lo, out.getSample(0, i));
+        hi = std::max(hi, out.getSample(0, i));
+    }
+    CHECK(hi > 0.245f);   // the top of the wave: full volume
+    CHECK(lo < 0.01f);    // the bottom: silence at 100 %
+    p.set("tremOn", 0.0f);
+    p.run(noise(0.1, p.fs));   // the fade out
+    CHECK(! p.proc->tremoloSection().isRunning());
+
+    p.set("envFilterOn", 1.0f);
+    const auto x = noise(0.5, p.fs);
+    out = p.run(x);
+    CHECK(p.proc->getLatencySamples() == 0);
+    CHECK(p.proc->envelopeFilterSection().isRunning());
+    double in = 0.0;
+    for (int i = (int) (0.1 * p.fs); i < (int) x.size(); ++i)
+        in += 2.0 * x[(size_t) i] * x[(size_t) i];
+    CHECK(energy(out, 0.1, 0.5, p.fs) < 0.5 * in);   // a low pass of 250 ... 2500 Hz takes most of the noise away
+    p.set("envFilterOn", 0.0f);
+    p.run(noise(0.1, p.fs));
+    CHECK(! p.proc->envelopeFilterSection().isRunning());
+    const auto again = p.run(x);
+    float diff = 0.0f;
+    for (int i = 0; i < again.getNumSamples(); ++i)
+        diff = std::max(diff, std::abs(again.getSample(0, i) - x[(size_t) i]));
+    CHECK(diff == 0.0f);
+}
+
+TEST_CASE("Plugin: the Tremolo comes before the Delay, so the echoes repeat the pulsing")
+{
+    Plugin p;
+    p.set("tremOn", 1.0f);
+    p.set("tmShape", 2.0f);    // Square
+    p.set("tmSmooth", 0.0f);
+    p.set("tmDepth", 100.0f);
+    p.set("tmRate", 1.0f);     // full for 0.5 s, then silent for 0.5 s
+    p.set("delayOn", 1.0f);
+    p.set("dlTime", 700.0f);
+    p.set("dlFeedback", 0.0f);
+    p.set("dlMix", 50.0f);
+    const auto out = p.run(impulse(1.0, p.fs));
+    // the pick passes the tremolo while it is full; its echo comes at 0.7 s, while the tremolo is silent. It is heard
+    // only because the tremolo comes first.
+    CHECK(energy(out, 0.65, 0.85, p.fs) > 1e-4);
+}
+
+TEST_CASE("Plugin: a project saved before 0.6.0 opens with the Tremolo and the Envelope filter off, at their defaults")
+{
+    Plugin p;
+    p.set("tremOn", 1.0f);
+    p.set("tmDepth", 90.0f);
+    p.set("envFilterOn", 1.0f);
+    p.set("efType", 0.0f);
+    juce::XmlElement old("TransposeState");
+    auto* e = old.createNewChildElement("PARAM");
+    e->setAttribute("id", "reverbOn");
+    e->setAttribute("value", 1.0);
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(old, block);
+    p.proc->setStateInformation(block.getData(), (int) block.getSize());
+    CHECK(p.get("reverbOn") == 1.0f);
+    CHECK(p.get("tremOn") == 0.0f);
+    CHECK(p.get("tmDepth") == 50.0f);
+    CHECK(p.get("envFilterOn") == 0.0f);
+    CHECK(p.get("efType") == 1.0f);
+}
+
+TEST_CASE("Plugin: Tremolo and Envelope filter section presets change only their own section")
+{
+    Plugin p;
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("GuitarToolsPluginTests");
+    folder.deleteRecursively();
+    p.proc->presets().folderOverride = folder;
+    auto near = [&p](const char* id, float v) { return std::abs(p.get(id) - v) < 0.01f; };
+
+    p.set("tmDepth", 77.0f);
+    p.set("tmType", 3.0f);
+    p.set("tmCrossover", 900.0f);
+    p.set("efFrom", 400.0f);
+    p.set("rvSpace", 33.0f);
+    REQUIRE(p.proc->presets().saveSection("Tremolo", "Test tremolo"));
+    REQUIRE(p.proc->presets().saveSection("Envelope Filter", "Test filter"));
+
+    p.set("tmDepth", 10.0f);
+    p.set("tmType", 0.0f);
+    p.set("tmCrossover", 700.0f);
+    p.set("efFrom", 100.0f);
+    p.set("rvSpace", 80.0f);
+    REQUIRE(p.proc->presets().loadSection(p.proc->presets().sectionPresets("Tremolo")[0]));
+    CHECK(near("tmDepth", 77.0f));
+    CHECK(near("tmType", 3.0f));
+    CHECK(near("tmCrossover", 900.0f));
+    CHECK(near("efFrom", 100.0f));   // the filter is not touched
+    CHECK(near("rvSpace", 80.0f));
+    REQUIRE(p.proc->presets().loadSection(p.proc->presets().sectionPresets("Envelope Filter")[0]));
+    CHECK(near("efFrom", 400.0f));
+    CHECK(near("tmDepth", 77.0f));
+    folder.deleteRecursively();
+}
+
+TEST_CASE("Plugin window: the Tremolo and Envelope filter tabs; Harmonic's settings show only with Harmonic")
+{
+    Plugin p;
+    p.set("tremOn", 1.0f);
+    p.set("envFilterOn", 1.0f);
+    Window w(p);
+    w.showTab(MainView::tabTremolo);
+    CHECK(p.proc->tremoloSection().viewWanted.load());
+    CHECK(! p.proc->envelopeFilterSection().viewWanted.load());
+    auto* tremolo = findChild<TremoloPage>(w.editor.get());
+    REQUIRE(tremolo != nullptr);
+    auto* crossover = tremolo->controls().controlFor("tmCrossover");
+    REQUIRE(crossover != nullptr);
+    CHECK(! crossover->isVisible());   // Type Standard
+    p.set("tmType", 3.0f);             // Harmonic
+    pump(50);
+    CHECK(crossover->isVisible());
+    p.run(noise(0.3, p.fs));           // the view draws what the audio sends
+    pump(100);
+
+    w.showTab(MainView::tabFilter);
+    CHECK(p.proc->envelopeFilterSection().viewWanted.load());
+    CHECK(! p.proc->tremoloSection().viewWanted.load());
+    auto* filter = findChild<EnvelopeFilterPage>(w.editor.get());
+    REQUIRE(filter != nullptr);
+    auto* pedal = filter->controls().controlFor("efPedal");
+    REQUIRE(pedal != nullptr);
+    CHECK(pedal->getAlpha() < 0.5f);   // Control Envelope: the Pedal does nothing, so it is dimmed
+    p.set("efControl", 2.0f);          // Pedal
+    pump(50);
+    CHECK(pedal->getAlpha() == 1.0f);
+    p.run(noise(0.3, p.fs));
+    pump(100);
+    p.set("efView", 0.0f);
+    pump(50);
+    CHECK(! p.proc->envelopeFilterSection().viewWanted.load());
 }

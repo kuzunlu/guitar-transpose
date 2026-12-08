@@ -1,13 +1,13 @@
 # Guitar Tools manual
 
-Guitar Tools is a VST3 plugin for guitar, made for Ableton Live on Windows. It has five sections. The sound goes
+Guitar Tools is a VST3 plugin for guitar, made for Ableton Live on Windows. It has seven sections. The sound goes
 through them in this order:
 
-**Compressor → Transpose → Doubler → Delay ⇄ Reverb**
+**Compressor → Envelope filter → Transpose → Doubler → Tremolo → Delay ⇄ Reverb**
 
 (A switch on the Delay tab puts the Delay before or after the Reverb.)
 
-![The sound goes through the Compressor, Transpose, Doubler, then Delay and Reverb in either order, then the safety limiter](images/signal-chain.svg)
+![The sound goes through the Compressor, Envelope filter, Transpose, Doubler, Tremolo, then Delay and Reverb in either order, then the safety limiter](images/signal-chain.svg)
 
 Every control has a tooltip: hold the mouse over it for a short explanation. This manual explains the same things
 with more room, and gives tips on what to use when.
@@ -20,13 +20,15 @@ with more room, and gives tips on what to use when.
 2. [Things that work the same everywhere](#2-things-that-work-the-same-everywhere)
 3. [The header](#3-the-header)
 4. [Compressor](#4-compressor)
-5. [Transpose](#5-transpose)
-6. [Doubler](#6-doubler)
-7. [Delay](#7-delay)
-8. [Reverb](#8-reverb)
-9. [Studio render](#9-studio-render)
-10. [Delay (latency) and CPU](#10-delay-latency-and-cpu)
-11. [Questions and problems](#11-questions-and-problems)
+5. [Envelope filter](#5-envelope-filter)
+6. [Transpose](#6-transpose)
+7. [Doubler](#7-doubler)
+8. [Tremolo](#8-tremolo)
+9. [Delay](#9-delay)
+10. [Reverb](#10-reverb)
+11. [Studio render](#11-studio-render)
+12. [Delay (latency) and CPU](#12-delay-latency-and-cpu)
+13. [Questions and problems](#13-questions-and-problems)
 
 ---
 
@@ -253,7 +255,89 @@ overtones. Those above what the sample rate can hold fold back down as harsh ton
 
 ---
 
-## 5. Transpose
+## 5. Envelope filter
+
+A filter that moves. It makes the "wah" and "quack" sounds of funk and of wah pedals. Three things can move it:
+
+- **Envelope**: your playing. Pick hard and the filter opens; as the note dies away it closes again. This is the
+  classic envelope filter (also called an auto wah or touch wah).
+- **LFO**: a steady wave, so the filter sweeps up and down by itself, also in time with the song.
+- **Pedal**: one control, **Pedal**. Link it to an expression pedal with MIDI Learn and it works like a wah pedal.
+
+It comes right after the Compressor, so it hears your playing before the pitch shift and the effects. It adds no
+delay, and it works on mono tracks too.
+
+![The Envelope filter tab with numbered parts](images/envelope-filter.png)
+
+1. **The header row**: on/off, Control (Envelope, LFO or Pedal), Presets, View and the section meter.
+2. **The filter's curve right now.** The shaded band is the sweep range, from **From** to **To**. The thin line is
+   where the filter sits at this moment. The curve shows which sounds get louder (above the middle line) and which
+   get quieter (below it).
+3. **The last 3 seconds**: where the filter was. Low in the strip = near the low end of the range.
+4. **The envelope bar**: how hard you play, after Sensitivity. Full = the filter goes all the way.
+5. **The controls.** Controls that do nothing with the current Control are dimmed.
+
+### Quick start
+
+1. Tick **Envelope Filter**. Control **Envelope**, Type **Low pass**.
+2. Play. Watch the **envelope bar**. Set **Sensitivity** so your hardest picks fill it and soft notes reach about
+   halfway.
+3. Set **From** (where it rests) and **To** (where a hard pick takes it). 300 Hz to 2500 Hz is a good start.
+4. More **Resonance** = a sharper, more vocal "quack". Short **Attack** = a snappy start; longer **Release** = a
+   slower close.
+
+### How it moves
+
+![Control Envelope: a hard pick opens the filter all the way to To, a soft pick part of the way; between notes it rests at From](images/envelope-sweep.svg)
+
+The envelope follows how loud you play. **Attack** sets how fast it rises when you pick, **Release** how fast it
+falls as the note dies. The filter moves between **From** and **To** with it. With **Direction Down** it is the other
+way round: a hard pick moves it toward From.
+
+### The controls
+
+| Control | What it does |
+|---|---|
+| **Type** | **Wah**: a narrow, vocal peak, like a wah pedal. **Low pass**: lets the lows through and cuts the highs: the classic envelope filter. **Band pass**: only a band around the filter: thin and nasal. **High pass**: takes the lows away. **Peak**: lifts a band and leaves the rest. **Notch**: cuts a narrow band: a hollow, phaser-like sound. |
+| **Slope** | 12 dB: gentle. 24 dB: steeper, a stronger effect. Only for Low pass, Band pass and High pass. |
+| **Resonance** | A peak at the filter's frequency. More = sharper and more vocal. High settings get loud: watch the meter. |
+| **Drive** | Dirt before the filter: soft clipping that adds grit and sustain. 0 = clean. |
+| **Mix** | How much filtered sound against the original. Below 100 % some of the plain guitar stays in. |
+| **From** | Where the filter sits when you are not playing (Envelope), at the bottom of the wave (LFO), or with the pedal back (Pedal). |
+| **To** | Where a hard pick takes it (Envelope), the top of the wave (LFO), or the pedal down (Pedal). It may be lower than From: then it sweeps down. |
+| **Pedal** | With Control Pedal: where the filter sits between From and To. |
+| **Output** | The level coming out of the section. |
+| **Sensitivity** | How much your playing moves the filter (Envelope). Turn it up for a quiet guitar or soft playing; down if the filter always goes all the way. |
+| **Attack** | How fast the filter opens when you pick. Short = a sharp "quack"; long = a slow swell. |
+| **Release** | How fast it closes again as the note gets quieter. |
+| **Direction** | **Up**: playing harder moves the filter toward To. **Down**: toward From, so loud notes sound darker. |
+| **LFO shape** | The form of the wave (Control LFO): Sine, Triangle, Square, Ramp up, Ramp down, Random. |
+| **LFO rate** | Sweeps per second (Hz). Not used while LFO sync is on. |
+| **LFO sync** | Locks the sweep to the song's tempo: one cycle every this note value (D = dotted, T = triplet). While the song plays, the sweep sits on the beat. |
+| **LFO phase** | Where in the wave the sweep starts. With LFO sync: where it sits against the beat. |
+| **Stereo** | How far the right side's wave runs ahead of the left. 180 = while one side is open, the other is closed. |
+
+### Play it with a wah pedal
+
+1. Choose Control **Pedal** and Type **Wah**. From about 400 Hz, To about 2200 Hz.
+2. Click **MIDI Learn** in the header and choose **Learn**. Move the **Pedal** slider, then move your expression pedal.
+3. The pedal now moves the filter. (In Ableton, the MIDI track's **MIDI To** must be this track.)
+
+### Recipes
+
+| Sound | Settings |
+|---|---|
+| **Funk quack** | Envelope, Low pass, Resonance 70 %, From 300 Hz, To 2500 Hz, Attack 3 ms, Release 120 ms. |
+| **Bass-heavy synth** | Envelope, Low pass, Slope 24 dB, Resonance 50 %, From 150 Hz, To 1500 Hz, Drive 6 dB. |
+| **Auto wah in time** | LFO, Wah, LFO sync 1/2 (or 1/4), From 450 Hz, To 1800 Hz. |
+| **Dark on hard picks** | Envelope, Low pass, Direction Down, From 4000 Hz, To 600 Hz. |
+| **Stereo swirl** | LFO, Notch, LFO rate 0.5 Hz, Stereo 180, From 300 Hz, To 3000 Hz. |
+
+Factory presets: **Funk Quack**, **Auto Wah** and **Wah Pedal**.
+
+---
+
+## 6. Transpose
 
 Shifts the guitar up or down in pitch, so you can play in a lower tuning without retuning. Made for 6- and 7-string
 guitar. (Beta.)
@@ -269,11 +353,11 @@ guitar. (Beta.)
 | **Tone match / Pickup / Resonance / Learn** | A shifter moves your pickup's tone peak down with the notes, which sounds dull and woolly. Tone match puts it back. Click **Learn** and play for about 20 seconds (single notes and chords all over the neck, with the pickup you use): it sets Pickup and Resonance for your guitar once. |
 
 It is 2 ms late for down-shifts and 7 ms for up-shifts. At 0 semitones, or switched off, it adds no delay.
-For the best quality on a recorded part, use [Studio render](#9-studio-render).
+For the best quality on a recorded part, use [Studio render](#11-studio-render).
 
 ---
 
-## 6. Doubler
+## 7. Doubler
 
 Turns one take into a real-sounding double (or quad) track. It is not a widener or a delayed copy: every take plays
 each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player
@@ -298,7 +382,88 @@ summed to mono).
 
 ---
 
-## 7. Delay
+## 8. Tremolo
+
+The volume goes up and down in a steady pulse, like the tremolo of an old amp. It comes after the Doubler and before
+the Delay and Reverb, so the echoes and the room repeat the pulsing. It adds no delay, and it works on mono tracks
+too (Pan then works like Standard).
+
+![The Tremolo tab with numbered parts, Type Harmonic](images/tremolo.png)
+
+1. **The header row**: on/off, Type, Presets, View and the section meter.
+2. **One cycle** of the wave as a volume curve: at the top = full volume. The dots show where each side is now
+   (yellow: left, blue: right). With Harmonic: yellow is the lows, blue the highs.
+3. **The volume of the last 3 seconds.** The small ticks at the bottom are the picks it heard (used by Restart on
+   pick and Rise).
+4. **The controls.** Controls that do nothing with the current settings are dimmed.
+5. **The Harmonic settings.** They show only with Type Harmonic.
+
+### Quick start
+
+1. Tick **Tremolo**. Type **Standard**, Shape **Sine**.
+2. **Rate** sets the speed (4-6 Hz is the classic amp sound), **Depth** how deep it goes (50-70 %).
+3. To play in time with the song, pick a note value in **Sync** (1/8 or 1/16 are common).
+4. Try **Harmonic** for the swirling sound of some 1960s amps.
+
+### Types
+
+| Type | What it sounds like |
+|---|---|
+| **Standard** | A clean volume pulse. The volume follows the wave exactly. |
+| **Optical** | Like amps with a lamp and a light cell. The volume drops fast and comes back slowly: a soft, round throb. |
+| **Bias** | Like a tube amp's bias tremolo. The volume moves in steps that sound even to the ear (in dB), so the quiet part is shorter and sharper. The loud part gets a little warmth. |
+| **Harmonic** | The sound is split into lows and highs, and they take turns: when the lows are loud, the highs are quiet, and the other way round. The total level hardly changes, so it sounds like a swirl, almost like a phaser, more than a volume pulse. |
+| **Pan** | The sound moves between left and right instead of up and down in volume. The total loudness stays the same. On a mono track it works like Standard. |
+
+### Harmonic tremolo
+
+The Harmonic type has its own three settings (5 in the picture):
+
+| Control | What it does |
+|---|---|
+| **Crossover** | Where the sound is split into lows and highs. 500-1000 Hz is the classic sound. Lower: more of the guitar moves with the highs. |
+| **Split** | **Vintage**: a gentle split (12 dB per octave). The lows and highs overlap, like the old amps: softer and warmer. **Clean**: a sharp split (24 dB per octave): a clearer, more obvious swirl. |
+| **Balance** | Where the movement is. 0 = the lows and highs move the same amount. Toward -100 %: only the lows move. Toward +100 %: only the highs move. |
+
+With the lows and highs added back together, nothing is lost: at Depth 0 the sound is exactly as it went in (only
+its phase changes a little, which you cannot hear).
+
+### The controls
+
+| Control | What it does |
+|---|---|
+| **Rate** | Pulses per second (Hz). Not used while Sync is on. |
+| **Sync** | Locks the pulse to the song's tempo: one cycle every this note value (D = dotted, T = triplet). While the song plays, the pulse sits on the beat. Off: Rate sets the speed. |
+| **Depth** | How far the volume goes down. 0 % = no change. 100 % = down to silence. |
+| **Shape** | **Sine**: smooth and round. **Triangle**: even up and down. **Square**: on/off, a choppy stutter. **Ramp up**: fades in, then drops. **Ramp down**: drops, then fades out. **Random**: a new level every cycle. |
+| **Smooth** | Rounds the hard edges of Square, the ramps and Random. 0 % = hard chops, 100 % = soft. |
+| **Symmetry** | Moves the quietest point earlier (-) or later (+) in the cycle. With Square it changes how long the sound stays on. |
+| **Phase** | Where in the wave the pulse starts. With Sync: where it sits against the beat. With Restart on pick: where it starts at each pick. |
+| **Stereo** | How far the right side runs ahead of the left. 0 = both together. 180 = they take turns. Not used by Pan. |
+| **Output** | The level coming out of the section. |
+| **Restart on pick** | The wave starts again from its top at every pick, so every note gets the same pulse. With Sync, the pulse then no longer sits on the beat, but its speed still follows the tempo. |
+| **Rise** | After each pick, the depth grows from nothing to full over this time. The note starts clean and the tremolo comes in. 0 = off. |
+| **Sensitivity** | How loud your playing counts for the pick detection and the two Dynamics controls. Turn it up for a quiet guitar. |
+| **Dyn > Depth** | **+**: the harder you play, the deeper the tremolo. **-**: the harder you play, the less tremolo, so it comes in as the note dies away. |
+| **Dyn > Rate** | **+**: the harder you play, the faster the pulse (up to 4 times). **-**: slower. Not used while Sync is on. |
+
+### Recipes
+
+| Sound | Settings |
+|---|---|
+| **Classic amp tremolo** | Standard, Sine, Rate 5.5 Hz, Depth 60 %. |
+| **Vintage harmonic** | Harmonic, Sine, Rate 4.5 Hz, Depth 85 %, Crossover 650 Hz, Split Vintage. |
+| **Soft throb** | Optical, Square, Smooth 30 %, Rate 3.5 Hz, Depth 70 %. |
+| **Stutter in time** | Standard, Square, Smooth 5 %, Depth 100 %, Sync 1/16. |
+| **Stereo movement** | Pan, Sine, Depth 70 %, Sync 1/4. Or Standard with Stereo 180. |
+| **Tremolo on the tail only** | Standard, Depth 80 %, Dyn > Depth -100 %: notes start clean and pulse as they fade. |
+| **Swell in** | Standard, Restart on pick on, Rise 800 ms: each note starts still and the pulse grows. |
+
+Factory presets: **Classic Tremolo**, **Harmonic Tremolo**, **Opto Throb**, **Stereo Pan** and **Stutter 1/16**.
+
+---
+
+## 9. Delay
 
 A delay plays your guitar again a moment later: an **echo**. The echo can come back again and again, each time a
 little quieter: the **repeats**. This tab goes from a single short slapback to rhythmic patterns, old tape and
@@ -578,7 +743,7 @@ but the XY pads. Up to 24 slots.
 
 ---
 
-## 8. Reverb
+## 10. Reverb
 
 A reverb is the sound of a room. When you play in a real room, your sound bounces off the walls, the floor and the
 ceiling, thousands of times, and those reflections reach your ears a little later and a little quieter. That cloud
@@ -734,7 +899,7 @@ sounds like that room, including the Decay Rate EQ and the EQ. They stay normal 
 
 ---
 
-## 9. Studio render
+## 11. Studio render
 
 For a recorded DI track, Studio render gives the best-quality transpose. It works on the whole recording at once
 (not in real time), so it can follow every overtone from its pick to its end.
@@ -750,7 +915,7 @@ Tip: play your part through the Live transpose (or dry), then render the DI here
 
 ---
 
-## 10. Delay (latency) and CPU
+## 12. Delay (latency) and CPU
 
 A section only adds delay **while it is on and doing something**. Off, at 0 semitones, or with the plugin bypassed,
 it adds none. Ableton makes up for the delay automatically, so your tracks stay in time.
@@ -760,7 +925,7 @@ it adds none. Ableton makes up for the delay automatically, so your tracks stay 
 | Compressor | None, unless Max lookahead (adds that much) or Oversampling (a little) is on |
 | Transpose | 2 ms down, 7 ms up |
 | Doubler | 0.25 ms (Live mode), about 0.7 s (Studio mode) |
-| Delay, Reverb | None |
+| Envelope filter, Tremolo, Delay, Reverb | None |
 
 When the delay changes (a section with delay switched on or off), Ableton moves the track to stay in time.
 For playing live through the plugin, keep the sections with delay to what you need.
@@ -770,9 +935,9 @@ settings are its feedback styles (Vari-Mu, Classic, Tube Opto) with high oversam
 
 ---
 
-## 11. Questions and problems
+## 13. Questions and problems
 
-**The Doubler, Delay or Reverb does nothing.** They need a stereo track. In Ableton every track is stereo; in other
+**The Doubler, Delay or Reverb does nothing.** They need a stereo track (and so does the Tremolo's Pan type). In Ableton every track is stereo; in other
 hosts check that the track is not mono.
 
 **The Compressor's External source does nothing.** Choose the side-chain track in Ableton (the **Sidechain** button

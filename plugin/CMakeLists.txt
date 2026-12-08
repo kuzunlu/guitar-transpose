@@ -27,6 +27,10 @@ target_sources(TransposePlugin PRIVATE
     CompressorSection.cpp
     CompressorPage.cpp
     CompressorDisplay.cpp
+    EnvelopeFilterSection.cpp
+    EnvelopeFilterPage.cpp
+    TremoloSection.cpp
+    TremoloPage.cpp
     OutputEqParams.cpp
     OutputEqView.cpp
     ReverbDisplay.cpp
@@ -72,6 +76,10 @@ if(TP_SCREENSHOTS)
     CompressorSection.cpp
     CompressorPage.cpp
     CompressorDisplay.cpp
+    EnvelopeFilterSection.cpp
+    EnvelopeFilterPage.cpp
+    TremoloSection.cpp
+    TremoloPage.cpp
     OutputEqParams.cpp
     OutputEqView.cpp
         ReverbDisplay.cpp

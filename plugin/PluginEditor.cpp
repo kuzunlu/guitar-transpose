@@ -95,7 +95,7 @@ bool GuitarToolsEditor::keyPressed (const juce::KeyPress& key)
 
 MainView::MainView (TransposeProcessor& p)
     : proc (p), view (p), transposeMeter (p, TransposeProcessor::levelTranspose), doublerMeter (p, TransposeProcessor::levelDoubler),
-      compressorPage (p), reverbPage (p), delayPage (p), studioPage (p), toolbar (p), meter (p)
+      compressorPage (p), filterPage (p), tremoloPage (p), reverbPage (p), delayPage (p), studioPage (p), toolbar (p), meter (p)
 {
     setLookAndFeel (&lnf);
     tooltips.setLookAndFeel (&lnf);
@@ -194,17 +194,25 @@ MainView::MainView (TransposeProcessor& p)
     addAndMakeVisible (transposeMeter);
     addAndMakeVisible (doublerMeter);
     addChildComponent (compressorPage);
+    addChildComponent (filterPage);
+    addChildComponent (tremoloPage);
     addChildComponent (reverbPage);
     addChildComponent (delayPage);
     addChildComponent (studioPage);
 
     tabs.addTab ("Compressor", theme::panel, -1);
+    tabs.addTab ("Envelope Filter", theme::panel, -1);
     tabs.addTab ("Transpose & Doubler", theme::panel, -1);
+    tabs.addTab ("Tremolo", theme::panel, -1);
     tabs.addTab ("Delay", theme::panel, -1);
     tabs.addTab ("Reverb", theme::panel, -1);
     tabs.addTab ("Studio render", theme::panel, -1);
     tabs.getTabButton (tabCompressor)->setTooltip ("Compressor\nThe first section: evens out the level. 16 styles, upward "
                                                    "compression, Auto gain, a side chain with its own EQ, and Learn.");
+    tabs.getTabButton (tabFilter)->setTooltip ("Envelope Filter\nA filter that moves with your playing (envelope filter), "
+                                               "with a wave (auto wah) or with a pedal (wah).");
+    tabs.getTabButton (tabTremolo)->setTooltip ("Tremolo\nThe volume pulses: five types (Standard, Optical, Bias, Harmonic, "
+                                                "Pan), six wave shapes, tempo sync, and control from your playing.");
     tabs.getTabButton (tabTranspose)->setTooltip ("Transpose & Doubler\nPitch shift, then the double or quad takes.");
     tabs.getTabButton (tabDelay)->setTooltip ("Delay\nEchoes: four modes, 33 styles, taps and rhythm patterns, filters, effects and modulation.");
     tabs.getTabButton (tabReverb)->setTooltip ("Reverb\nThe room every take plays in: six styles, decay and tone EQs, ducking, gate and freeze.");
@@ -306,6 +314,8 @@ void MainView::showTab (int tab)
     for (auto* c : getChildren())
         if (c != &tabs && c != &tooltips && c != &toolbar && c != &meter)
             c->setVisible (c == &compressorPage ? tab == tabCompressor
+                           : c == &filterPage   ? tab == tabFilter
+                           : c == &tremoloPage  ? tab == tabTremolo
                            : c == &reverbPage   ? tab == tabReverb
                            : c == &delayPage    ? tab == tabDelay
                            : c == &studioPage   ? tab == tabStudio
@@ -350,6 +360,8 @@ void MainView::resized()
     tabs.setBounds (r.removeFromTop (32));
     r.removeFromTop (8);
     compressorPage.setBounds (r.withTrimmedBottom (12));
+    filterPage.setBounds (r.withTrimmedBottom (12));
+    tremoloPage.setBounds (r.withTrimmedBottom (12));
     reverbPage.setBounds (r.withTrimmedBottom (12));
     delayPage.setBounds (r.withTrimmedBottom (8));
     studioPage.setBounds (r.withTrimmedBottom (12));

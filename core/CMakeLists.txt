@@ -5,6 +5,7 @@ add_library(tp_core STATIC
     src/DelayLine.cpp
     src/DoublerEngine.cpp
     src/DoublerStudio.cpp
+    src/EnvelopeFilterEngine.cpp
     src/LiveEngine.cpp
     src/LoudnessMeter.cpp
     src/OfflineEngine.cpp
@@ -13,7 +14,8 @@ add_library(tp_core STATIC
     src/PassThroughEngine.cpp
     src/ReverbEngine.cpp
     src/SignalsmithEngine.cpp
-    src/ToneMatch.cpp)
+    src/ToneMatch.cpp
+    src/TremoloEngine.cpp)
 
 target_include_directories(tp_core PUBLIC include)
 target_compile_features(tp_core PUBLIC cxx_std_20)

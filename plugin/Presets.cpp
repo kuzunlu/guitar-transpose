@@ -47,6 +47,15 @@ const std::vector<Factory>& factoryPresets()
         { "Lead Sustain", "compressor sustain lead upward", { { "compOn", 1 }, { "cpStyle", 9 }, { "cpThreshold", -30 }, { "cpRatio", 4 }, { "cpUpThreshold", -50 }, { "cpUpRatio", 2 }, { "cpAttack", 10 }, { "cpRelease", 250 }, { "cpAutoGain", 2 } } },
         { "Quiet Between Notes", "compressor expander noise hum gate", { { "compOn", 1 }, { "cpStyle", 14 }, { "cpThreshold", -55 }, { "cpRatio", 3 }, { "cpAttack", 1 }, { "cpRelease", 120 }, { "cpHold", 40 } } },
         { "Tempo Pump", "compressor pump tempo sidechain", { { "compOn", 1 }, { "cpStyle", 13 }, { "cpSource", 2 }, { "cpThreshold", -30 }, { "cpRatio", 8 }, { "cpRange", 12 }, { "cpAttack", 1 }, { "cpRelease", 180 }, { "cpTempoLength", 20 } } },
+        // the Tremolo and the Envelope filter (PLAN 21); tmSync / efLfoSync: 3 = 1/2, 6 = 1/4, 12 = 1/16
+        { "Classic Tremolo", "tremolo amp vintage", { { "tremOn", 1 }, { "tmDepth", 60 }, { "tmRate", 5.5f } } },
+        { "Harmonic Tremolo", "tremolo harmonic vintage swirl", { { "tremOn", 1 }, { "tmType", 3 }, { "tmDepth", 85 }, { "tmRate", 4.5f }, { "tmCrossover", 650 } } },
+        { "Opto Throb", "tremolo optical throb", { { "tremOn", 1 }, { "tmType", 1 }, { "tmShape", 2 }, { "tmSmooth", 30 }, { "tmDepth", 70 }, { "tmRate", 3.5f } } },
+        { "Stereo Pan", "tremolo pan stereo tempo", { { "tremOn", 1 }, { "tmType", 4 }, { "tmDepth", 70 }, { "tmSync", 6 } } },
+        { "Stutter 1/16", "tremolo stutter chop tempo", { { "tremOn", 1 }, { "tmShape", 2 }, { "tmSmooth", 5 }, { "tmDepth", 100 }, { "tmSync", 12 } } },
+        { "Funk Quack", "filter envelope funk quack", { { "envFilterOn", 1 }, { "efResonance", 70 }, { "efFrom", 300 }, { "efTo", 2500 }, { "efAttack", 3 }, { "efRelease", 120 }, { "efSens", 6 } } },
+        { "Auto Wah", "filter wah auto lfo tempo", { { "envFilterOn", 1 }, { "efControl", 1 }, { "efType", 0 }, { "efFrom", 450 }, { "efTo", 1800 }, { "efLfoSync", 3 } } },
+        { "Wah Pedal", "filter wah pedal midi expression", { { "envFilterOn", 1 }, { "efControl", 2 }, { "efType", 0 }, { "efFrom", 400 }, { "efTo", 2200 }, { "efResonance", 65 } } },
     };
     return presets;
 }
@@ -235,7 +244,8 @@ void Presets::loadStartup()
 
 bool Presets::inSection (const juce::String& section, const juce::String& id)
 {
-    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : "rv";
+    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : section == "Tremolo" ? "tm"
+                              : section == "Envelope Filter" ? "ef" : "rv";
     return id.startsWith (prefix);
 }
 

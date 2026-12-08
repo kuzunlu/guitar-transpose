@@ -13,8 +13,10 @@
 #include "Presets.h"
 #include "CompressorSection.h"
 #include "DelaySection.h"
+#include "EnvelopeFilterSection.h"
 #include "ReverbSection.h"
 #include "StudioRender.h"
+#include "TremoloSection.h"
 
 class TransposeProcessor final : public juce::AudioProcessor
 {
@@ -53,6 +55,8 @@ public:
     ReverbSection& reverbSection() { return reverb; }
     DelaySection& delaySection() { return delay; }
     CompressorSection& compressorSection() { return compressor; }
+    EnvelopeFilterSection& envelopeFilterSection() { return envFilter; }
+    TremoloSection& tremoloSection() { return tremolo; }
     History& history() { return undoHistory; }
     tp::ToneLearner& toneLearner() { return learner; }
     StudioRender& studioRender() { return render; }
@@ -82,12 +86,13 @@ public:
     std::atomic<float> limiterGain { 1.0f };   // the safety limiter's lowest gain since the window last read it
 
     // The section meters: the highest sample going into and out of each section since the window last read them.
-    static constexpr int levelTranspose = 0, levelDoubler = 1, levelDelay = 2, levelReverb = 3, levelCompressor = 4;
+    static constexpr int levelTranspose = 0, levelDoubler = 1, levelDelay = 2, levelReverb = 3, levelCompressor = 4, levelFilter = 5,
+                         levelTremolo = 6;
     struct SectionLevel
     {
         std::atomic<float> in { 0.0f }, out { 0.0f };
     };
-    std::array<SectionLevel, 5> sectionLevels;
+    std::array<SectionLevel, 7> sectionLevels;
 
 private:
     enum Mode { live = 0, studio = 1 };
@@ -104,6 +109,8 @@ private:
     ReverbSection reverb; // after params: it reads them
     DelaySection delay;
     CompressorSection compressor;
+    EnvelopeFilterSection envFilter;
+    TremoloSection tremolo;
     History undoHistory { params };
     MidiLearn midi { params };
     Presets presetStore { params };
