@@ -190,6 +190,35 @@ TEST_CASE("Envelope filter: the LFO sweeps, and the right side can run ahead", "
     CHECK(f[(size_t) (0.25 * fs) / 48] > 2900.0f);   // half a beat later: the top
 }
 
+TEST_CASE("Envelope filter: LFO smooth 0 steps, more glides", "[envfilter]")
+{
+    for (float smooth : { 0.0f, 0.5f, 1.0f })
+    {
+        EnvelopeFilterParams p;
+        p.control = EnvelopeFilterParams::lfoControl;
+        p.fromHz = 200.0f;
+        p.toHz = 3200.0f;
+        p.lfoShape = tp::lfo::random;
+        p.lfoSmooth = smooth;
+        p.lfoRateHz = 2.0f;
+        auto e = make(p);
+        std::vector<float> freqs;
+        const Signal x(96000, 0.0f);
+        run(e, x, x, {}, 48, &freqs);
+        // each reading is the last sample of its block; the wave's formula there, a little late from the 2 ms smoothing
+        for (size_t b = 0; b < freqs.size(); ++b)
+        {
+            const double cycles = 2.0 * (double) ((b + 1) * 48 - 1) / fs;
+            const double place = cycles - std::floor(cycles);
+            if (place < 0.05)
+                continue;   // right after a step the smoothing still catches up
+            const double expected = EnvelopeFilterEngine::frequencyAt(p, tp::lfo::wave(tp::lfo::random, cycles, smooth, 0.0));
+            INFO("smooth " << smooth << " at cycle " << cycles << ": " << freqs[b] << " Hz, expected " << expected);
+            CHECK(std::abs(std::log2(freqs[b] / expected)) < 0.1);
+        }
+    }
+}
+
 TEST_CASE("Envelope filter: Mix 0 is the input, and it stays stable", "[envfilter]")
 {
     EnvelopeFilterParams p;
@@ -212,6 +241,7 @@ TEST_CASE("Envelope filter: Mix 0 is the input, and it stays stable", "[envfilte
         q.resonance = 1.0f;
         q.driveDb = 24.0f;
         q.lfoShape = tp::lfo::square;
+        q.lfoSmooth = 0.0f;   // hard jumps
         q.lfoRateHz = 20.0f;
         q.fromHz = 20.0f;
         q.toHz = 20000.0f;

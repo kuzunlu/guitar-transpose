@@ -10,7 +10,6 @@ namespace tp
 namespace
 {
 constexpr double pi = 3.14159265358979323846;
-constexpr double lfoSmooth = 0.15;   // the LFO's Square and Random never jump: no clicks
 
 double coefficient(double seconds, double fs) { return 1.0 - std::exp(-1.0 / (std::max(seconds, 1.0e-6) * fs)); }
 
@@ -122,8 +121,9 @@ void EnvelopeFilterEngine::process(const float* const* in, float* const* out, in
         std::array<double, 2> position;
         if (p.control == EnvelopeFilterParams::lfoControl)
         {
-            position[0] = lfo::wave(p.lfoShape, cycles + p.lfoPhase, lfoSmooth, 0.0);
-            position[1] = lfo::wave(p.lfoShape, cycles + p.lfoPhase + p.stereoPhase, lfoSmooth, 0.0);
+            // Smooth 0 jumps, but the 2 ms frequency smoothing below still keeps the jump free of clicks
+            position[0] = lfo::wave(p.lfoShape, cycles + p.lfoPhase, p.lfoSmooth, 0.0);
+            position[1] = lfo::wave(p.lfoShape, cycles + p.lfoPhase + p.stereoPhase, p.lfoSmooth, 0.0);
             cycles += rate / fs;
         }
         else if (p.control == EnvelopeFilterParams::pedal)

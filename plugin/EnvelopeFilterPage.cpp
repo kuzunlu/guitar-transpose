@@ -264,6 +264,8 @@ EnvelopeFilterPage::EnvelopeFilterPage (TransposeProcessor& p)
                                   "with the pedal down (Pedal). It may be lower than From: then it sweeps down.");
     grid.addSlider ("efPedal", "Pedal", "Pedal\nWith Control Pedal: where the filter sits between From and To. Right-click > "
                                         "MIDI Learn and move an expression pedal to play it like a wah pedal.");
+    grid.addSlider ("efStereo", "Stereo", "Stereo phase\nHow far the right side's wave runs ahead of the left (Control LFO). "
+                                          "180 = while one side is open the other is closed.");
     grid.addSlider ("efOutput", "Output", "Output level\nThe level coming out of the section.");
     grid.nextColumn();
     // ---- the envelope
@@ -276,17 +278,18 @@ EnvelopeFilterPage::EnvelopeFilterPage (TransposeProcessor& p)
                                                "so loud notes sound darker.");
     grid.nextColumn();
     // ---- the LFO
-    grid.addCombo ("efLfoShape", "LFO shape", "LFO shape\nThe form of the wave that moves the filter (Control LFO).");
+    grid.addCombo ("efLfoShape", "LFO shape", "LFO shape\nThe form of the wave that moves the filter (Control LFO). Random "
+                                              "jumps to a new place every cycle: the 'talking robot' sound.");
+    grid.addSlider ("efLfoSmooth", "LFO smooth", "LFO smooth\nRounds the steps of Square, the ramps and Random. 0 % = hard "
+                                                 "jumps, 100 % = slow glides.");
     grid.addSlider ("efLfoRate", "LFO rate", "LFO rate\nHow many sweeps per second (Hz). Not used while LFO sync is on.");
     grid.addCombo ("efLfoSync", "LFO sync", "LFO sync\nLocks the sweep to the song's tempo: one cycle every this note value "
                                             "(D = dotted, T = triplet). Off: LFO rate sets the speed.");
     grid.addSlider ("efLfoPhase", "LFO phase", "LFO phase\nWhere in the wave the sweep starts. With LFO sync: where it sits "
                                                "against the beat.");
-    grid.addSlider ("efStereo", "Stereo", "Stereo phase\nHow far the right side's wave runs ahead of the left. 180 = while one "
-                                          "side is open the other is closed.");
 
     // later, on the message loop: JUCE tells this listener before the stored value has changed
-    for (const char* id : { "efControl", "efType", "efLfoSync" })
+    for (const char* id : { "efControl", "efType", "efLfoSync", "efLfoShape" })
         watchers.emplace_back (std::make_unique<juce::ParameterAttachment> (*state.getParameter (id), [this] (float) { triggerAsyncUpdate(); }));
     updateUsed();
 }
@@ -300,6 +303,7 @@ void EnvelopeFilterPage::updateUsed()
     for (const char* id : { "efLfoShape", "efLfoSync", "efLfoPhase", "efStereo" })
         grid.setUsed (id, lfo);
     grid.setUsed ("efLfoRate", lfo && p.lfoSyncBeats <= 0.0);
+    grid.setUsed ("efLfoSmooth", lfo && p.lfoShape != tp::lfo::sine && p.lfoShape != tp::lfo::triangle);
     grid.setUsed ("efPedal", p.control == tp::EnvelopeFilterParams::pedal);
     grid.setUsed ("efSlope", p.type == tp::EnvelopeFilterParams::lowPass || p.type == tp::EnvelopeFilterParams::bandPass
                                  || p.type == tp::EnvelopeFilterParams::highPass);

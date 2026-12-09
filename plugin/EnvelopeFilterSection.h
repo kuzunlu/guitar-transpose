@@ -49,6 +49,6 @@ private:
 
     std::atomic<float>*on = nullptr, *control = nullptr, *type = nullptr, *slope = nullptr, *from = nullptr, *to = nullptr,
                        *resonance = nullptr, *drive = nullptr, *sensitivity = nullptr, *attack = nullptr, *release = nullptr,
-                       *direction = nullptr, *lfoShape = nullptr, *lfoRate = nullptr, *lfoSync = nullptr, *lfoPhase = nullptr,
+                       *direction = nullptr, *lfoShape = nullptr, *lfoSmooth = nullptr, *lfoRate = nullptr, *lfoSync = nullptr, *lfoPhase = nullptr,
                        *stereo = nullptr, *pedal = nullptr, *mix = nullptr, *output = nullptr;
 };

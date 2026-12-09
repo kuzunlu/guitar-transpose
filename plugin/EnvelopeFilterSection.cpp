@@ -63,7 +63,11 @@ void EnvelopeFilterSection::addParameters (juce::AudioProcessorValueTreeState::P
                 number ("efPedal", "Envelope Filter Pedal", 0.0f, 100.0f, 50.0f, "%"),
                 number ("efMix", "Envelope Filter Mix", 0.0f, 100.0f, 100.0f, "%"),
                 number ("efOutput", "Envelope Filter Output Level", -24.0f, 24.0f, 0.0f, "dB"),
-                toggle ("efView", "Envelope Filter View", true, false));
+                toggle ("efView", "Envelope Filter View", true, false),
+                // added in 0.6.1; the default is the fixed rounding 0.6.0 had, so old projects sound the same
+                std::make_unique<AudioParameterFloat> (juce::ParameterID { "efLfoSmooth", 10 }, "Envelope Filter LFO Smooth",
+                                                       NormalisableRange<float> (0.0f, 100.0f, 0.1f), 15.0f,
+                                                       juce::AudioParameterFloatAttributes().withLabel ("%")));
 }
 
 EnvelopeFilterSection::EnvelopeFilterSection (juce::AudioProcessorValueTreeState& s) : state (s)
@@ -82,6 +86,7 @@ EnvelopeFilterSection::EnvelopeFilterSection (juce::AudioProcessorValueTreeState
     release = get ("efRelease");
     direction = get ("efDirection");
     lfoShape = get ("efLfoShape");
+    lfoSmooth = get ("efLfoSmooth");
     lfoRate = get ("efLfoRate");
     lfoSync = get ("efLfoSync");
     lfoPhase = get ("efLfoPhase");
@@ -123,6 +128,7 @@ tp::EnvelopeFilterParams EnvelopeFilterSection::currentParams() const
     p.releaseMs = release->load();
     p.down = direction->load() > 0.5f;
     p.lfoShape = juce::jlimit (0, tp::lfo::shapeCount - 1, (int) lfoShape->load());
+    p.lfoSmooth = lfoSmooth->load() / 100.0f;
     p.lfoRateHz = lfoRate->load();
     p.lfoSyncBeats = tp::lfo::syncBeats ((int) lfoSync->load());
     p.lfoPhase = lfoPhase->load() / 360.0f;

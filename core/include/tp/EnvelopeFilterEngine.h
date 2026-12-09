@@ -27,6 +27,7 @@ struct EnvelopeFilterParams
     bool down = false;           // playing harder moves the filter toward From instead of To
     // LFO
     int lfoShape = lfo::sine;
+    float lfoSmooth = 0.15f;     // 0 ... 1: rounds the edges of Square, the ramps and Random (0 = hard steps)
     float lfoRateHz = 1.0f;      // 0.05 ... 20, when not synced
     double lfoSyncBeats = 0.0;   // > 0: one cycle lasts this many beats, locked to the song while it plays
     float lfoPhase = 0.0f;       // 0 ... 1

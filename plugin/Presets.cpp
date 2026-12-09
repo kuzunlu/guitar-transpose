@@ -56,6 +56,10 @@ const std::vector<Factory>& factoryPresets()
         { "Funk Quack", "filter envelope funk quack", { { "envFilterOn", 1 }, { "efResonance", 70 }, { "efFrom", 300 }, { "efTo", 2500 }, { "efAttack", 3 }, { "efRelease", 120 }, { "efSens", 6 } } },
         { "Auto Wah", "filter wah auto lfo tempo", { { "envFilterOn", 1 }, { "efControl", 1 }, { "efType", 0 }, { "efFrom", 450 }, { "efTo", 1800 }, { "efLfoSync", 3 } } },
         { "Wah Pedal", "filter wah pedal midi expression", { { "envFilterOn", 1 }, { "efControl", 2 }, { "efType", 0 }, { "efFrom", 400 }, { "efTo", 2200 }, { "efResonance", 65 } } },
+        // added in 0.6.1: the half-dry vocal quack, a synth-like envelope, and random steps (efLfoShape 5 = Random)
+        { "Duck Quack", "filter envelope quack duck vowel wah", { { "envFilterOn", 1 }, { "efType", 0 }, { "efResonance", 70 }, { "efFrom", 300 }, { "efTo", 2000 }, { "efAttack", 2 }, { "efRelease", 200 }, { "efSens", 6 }, { "efMix", 50 } } },
+        { "Synth Talk", "filter envelope synth talk", { { "envFilterOn", 1 }, { "efSlope", 1 }, { "efResonance", 80 }, { "efFrom", 200 }, { "efTo", 2500 }, { "efDrive", 6 }, { "efAttack", 3 }, { "efRelease", 250 }, { "efSens", 6 } } },
+        { "Robot Steps", "filter random robot steps tempo lfo", { { "envFilterOn", 1 }, { "efControl", 1 }, { "efSlope", 1 }, { "efResonance", 80 }, { "efFrom", 300 }, { "efTo", 3000 }, { "efLfoShape", 5 }, { "efLfoSmooth", 0 }, { "efLfoSync", 12 } } },
     };
     return presets;
 }

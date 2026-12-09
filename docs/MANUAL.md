@@ -311,7 +311,8 @@ way round: a hard pick moves it toward From.
 | **Attack** | How fast the filter opens when you pick. Short = a sharp "quack"; long = a slow swell. |
 | **Release** | How fast it closes again as the note gets quieter. |
 | **Direction** | **Up**: playing harder moves the filter toward To. **Down**: toward From, so loud notes sound darker. |
-| **LFO shape** | The form of the wave (Control LFO): Sine, Triangle, Square, Ramp up, Ramp down, Random. |
+| **LFO shape** | The form of the wave (Control LFO): Sine, Triangle, Square, Ramp up, Ramp down, Random. Random jumps to a new place every cycle: the "talking robot" sound. |
+| **LFO smooth** | Rounds the steps of Square, the ramps and Random. 0 % = hard jumps (still without clicks), 100 % = slow glides. Not used by Sine and Triangle. |
 | **LFO rate** | Sweeps per second (Hz). Not used while LFO sync is on. |
 | **LFO sync** | Locks the sweep to the song's tempo: one cycle every this note value (D = dotted, T = triplet). While the song plays, the sweep sits on the beat. |
 | **LFO phase** | Where in the wave the sweep starts. With LFO sync: where it sits against the beat. |
@@ -332,8 +333,14 @@ way round: a hard pick moves it toward From.
 | **Auto wah in time** | LFO, Wah, LFO sync 1/2 (or 1/4), From 450 Hz, To 1800 Hz. |
 | **Dark on hard picks** | Envelope, Low pass, Direction Down, From 4000 Hz, To 600 Hz. |
 | **Stereo swirl** | LFO, Notch, LFO rate 0.5 Hz, Stereo 180, From 300 Hz, To 3000 Hz. |
+| **Duck quack** | Envelope, Wah, Resonance 70 %, From 300 Hz, To 2000 Hz, Attack 2 ms, Release 200 ms, Sensitivity +6 dB, **Mix 50 %**. Half of the plain guitar stays in, so the quack sits on top of a full note: a vocal, talking sound. |
+| **Synth talk** | Envelope, Low pass, Slope 24 dB, Resonance 80 %, From 200 Hz, To 2500 Hz, Drive 6 dB, Release 250 ms. |
+| **Robot steps** | LFO, Low pass, Slope 24 dB, Resonance 80 %, LFO shape Random, LFO smooth 0 %, LFO sync 1/16, From 300 Hz, To 3000 Hz. The filter jumps to a new place on every 16th note. |
 
-Factory presets: **Funk Quack**, **Auto Wah** and **Wah Pedal**.
+For the duck quack, set **Sensitivity** first: a normal pick should fill most of the envelope bar. Then move **Release**:
+shorter = a short "quack", longer = a slow "waow".
+
+Factory presets: **Funk Quack**, **Auto Wah**, **Wah Pedal**, **Duck Quack**, **Synth Talk** and **Robot Steps**.
 
 ---
 

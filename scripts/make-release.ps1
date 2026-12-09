@@ -63,6 +63,10 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**New in 0.6.1:** for the quacky, talking envelope filter sound.
+- **LFO smooth** on the Envelope Filter: how much the steps of Square, the ramps and Random are rounded. 0 % = hard jumps (still without clicks), for the "talking robot" sound of Random. Projects saved before keep the rounding they had (15 %).
+- 3 new factory presets: **Duck Quack** (a vocal quack with half of the plain guitar mixed in), **Synth Talk** and **Robot Steps** (the filter jumps to a new place on every 16th note). The manual has recipes for them.
+
 **New in 0.6.0:** two new sections, each on its own tab. They add no delay and work on mono tracks too.
 - **Envelope Filter** (right after the Compressor): a filter that moves with your playing (envelope filter, touch wah), with a wave (auto wah, also in time with the song) or with the **Pedal** control (link it to an expression pedal with MIDI Learn: a wah pedal). Wah, low pass, band pass, high pass, peak and notch, 12 or 24 dB, Resonance, Drive, From/To range, Sensitivity, Attack, Release, Up or Down, a stereo LFO and Mix. The picture shows the filter's curve, the range, how hard you play and where the filter was.
 - **Tremolo** (after the Doubler, before the Delay, so the echoes repeat the pulse): Standard, Optical, Bias, **Harmonic** (the lows and highs take turns, with its own Crossover, Split and Balance) and Pan. Six wave shapes with Smooth and Symmetry, Rate or tempo Sync, Depth, stereo phase, Restart on pick, Rise, and your playing can change the depth and the speed.

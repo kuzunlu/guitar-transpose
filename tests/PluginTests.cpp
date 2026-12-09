@@ -2042,6 +2042,22 @@ TEST_CASE("Plugin: a project saved before 0.6.0 opens with the Tremolo and the E
     CHECK(p.get("efType") == 1.0f);
 }
 
+TEST_CASE("Plugin: a project saved by 0.6.0 opens with LFO smooth at the rounding 0.6.0 had")
+{
+    Plugin p;
+    p.set("efLfoSmooth", 0.0f);
+    juce::XmlElement old("TransposeState");
+    auto* e = old.createNewChildElement("PARAM");
+    e->setAttribute("id", "efLfoShape");
+    e->setAttribute("value", 5.0);
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(old, block);
+    p.proc->setStateInformation(block.getData(), (int) block.getSize());
+    CHECK(p.get("efLfoShape") == 5.0f);
+    CHECK(p.get("efLfoSmooth") == 15.0f);
+    CHECK(std::abs(p.proc->envelopeFilterSection().currentParams().lfoSmooth - 0.15f) < 1e-6f);
+}
+
 TEST_CASE("Plugin: Tremolo and Envelope filter section presets change only their own section")
 {
     Plugin p;
@@ -2106,6 +2122,13 @@ TEST_CASE("Plugin window: the Tremolo and Envelope filter tabs; Harmonic's setti
     p.set("efControl", 2.0f);          // Pedal
     pump(50);
     CHECK(pedal->getAlpha() == 1.0f);
+    auto* smooth = filter->controls().controlFor("efLfoSmooth");
+    REQUIRE(smooth != nullptr);
+    CHECK(smooth->getAlpha() < 0.5f);  // Control Pedal
+    p.set("efControl", 1.0f);          // LFO
+    p.set("efLfoShape", 5.0f);         // Random
+    pump(50);
+    CHECK(smooth->getAlpha() == 1.0f);
     p.run(noise(0.3, p.fs));
     pump(100);
     p.set("efView", 0.0f);
