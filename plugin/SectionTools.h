@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "PowerButton.h"
 #include "Theme.h"
 
 // Two small tools every section's header can show.
@@ -131,5 +132,9 @@ inline void setUpEqButton (juce::TextButton& b, const juce::String& sectionName,
     b.setColour (juce::TextButton::textColourOffId, theme::text);
     b.onClick = [&b, onToggle] { onToggle (b.getToggleState()); };
 }
+
+// The power button right beside the EQ button: the whole EQ on or off from any view.
+inline const juce::String eqPowerTip = "EQ on/off\nSwitches this section's EQ off and on, from any view. The bands stay as "
+                                       "they are, so you can compare with and without.";
 
 } // namespace gt

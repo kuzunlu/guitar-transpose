@@ -1,5 +1,6 @@
 #include "CompressorPage.h"
 
+#include "KnobLayout.h"
 #include "Theme.h"
 
 using namespace gt;
@@ -281,8 +282,8 @@ CompressorPage::Cell& CompressorPage::add (const juce::String& name, const juce:
 CompressorPage::Cell& CompressorPage::addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
 {
     auto& c = add (name, tip);
-    c.slider = std::make_unique<FineSlider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    c.slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+    c.slider = std::make_unique<FineSlider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+    knobs::makeKnob (*c.slider);
     c.slider->setTooltip (tip);
     c.sliderAttachment = std::make_unique<SliderAttachment> (proc.state(), id, *c.slider);
     c.slider->setParameter (*proc.state().getParameter (id));
@@ -349,7 +350,8 @@ void CompressorPage::resized()
     auto r = getLocalBounds();
     header = r.removeFromTop (40);
     auto h = header.reduced (10, 6);
-    compOn.setBounds (h.removeFromLeft (112));
+    compOn.setBounds (h.removeFromLeft (136));
+    h.removeFromLeft (8);
     style.setBounds (h.removeFromLeft (140));
     h.removeFromLeft (8);
     learn.setBounds (h.removeFromLeft (70));
@@ -378,16 +380,19 @@ void CompressorPage::resized()
     const int columns = 4;
     const int columnWidth = tabsRow.getWidth() / columns;
     eqView.setBounds (tabsRow.withWidth (columnWidth * 2 - 12));
-    for (auto& c : cells)
+    // each tab's knob rows; a tab that starts in a later column (Side chain, beside the EQ view) starts there
+    for (int tab = 0; tab < (int) tabButtons.size(); ++tab)
     {
-        auto cell = juce::Rectangle<int> (tabsRow.getX() + c->column * columnWidth, tabsRow.getY() + c->row * rowHeight, columnWidth - 12, rowHeight);
-        if (c->toggle != nullptr)
-        {
-            c->label.setBounds (cell.removeFromLeft (0));
-            c->toggle->setBounds (cell);
-            continue;
-        }
-        c->label.setBounds (cell.removeFromLeft (82));
-        c->control()->setBounds (c->combo != nullptr ? cell.removeFromLeft (150).reduced (0, 4) : cell.reduced (0, 4));
+        std::vector<knobs::Item> items;
+        int firstColumn = columns;
+        for (auto& c : cells)
+            if (c->tab == tab)
+            {
+                items.push_back ({ c->toggle != nullptr ? nullptr : &c->label, c->control(),
+                                   c->slider != nullptr ? knobs::Item::knob : c->combo != nullptr ? knobs::Item::combo : knobs::Item::toggle,
+                                   c->column });
+                firstColumn = juce::jmin (firstColumn, c->column);
+            }
+        knobs::layout (items, tabsRow.withTrimmedLeft (firstColumn * columnWidth));
     }
 }

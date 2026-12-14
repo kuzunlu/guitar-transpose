@@ -63,7 +63,8 @@ private:
     TransposeProcessor& proc;
     TremoloDisplay display;
     gt::ControlGrid grid;
-    juce::ToggleButton tremOn { "Tremolo" }, viewOn { "View" };
+    gt::PowerButton tremOn { "Tremolo" };
+    juce::ToggleButton viewOn { "View" };
     juce::ComboBox type;
     juce::TextButton sectionPresets { "Presets" };
     gt::SectionMeter meter;

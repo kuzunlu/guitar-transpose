@@ -63,6 +63,13 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**New in 0.6.2:** easier to use with a touchpad.
+- **Knobs everywhere:** every slider is now a knob, laid out in rows with the name above and the value below. Clear ticks mark the range, a yellow tick marks the starting value, and a glowing green pointer shows the value. **Double-tap** a knob (or Ctrl+click it) to go back to its starting value.
+- **Big on/off buttons:** each section's tick box is now a big button with a power sign and the section's name, easy to hit.
+- **Delay and Reverb EQ:** one click on empty space adds a band, a click on a band switches it off or on, and a double-click removes it. A **power button** right beside the EQ button switches the whole EQ off and on from any view; the bands are kept.
+- **Reverb and Transpose Mix** now work like the Delay's: up to 50 % your dry guitar stays at full level and only the effect comes up; above 50 % the dry fades out. Before, the guitar got quieter as soon as you raised the Mix. Projects saved before with a Mix between 0 and 100 % will have more effect and a louder dry guitar.
+- The room list on the word Space (Reverb) is gone; Space is a plain knob.
+
 **New in 0.6.1:** for the quacky, talking envelope filter sound.
 - **LFO smooth** on the Envelope Filter: how much the steps of Square, the ramps and Random are rounded. 0 % = hard jumps (still without clicks), for the "talking robot" sound of Random. Projects saved before keep the rounding they had (15 %).
 - 3 new factory presets: **Duck Quack** (a vocal quack with half of the plain guitar mixed in), **Synth Talk** and **Robot Steps** (the filter jumps to a new place on every 16th note). The manual has recipes for them.

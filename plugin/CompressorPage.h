@@ -71,7 +71,8 @@ private:
     TransposeProcessor& proc;
     CompressorDisplay display;
     CompressorEqView eqView;
-    juce::ToggleButton compOn { "Compressor" }, viewOn { "View" };
+    gt::PowerButton compOn { "Compressor" };
+    juce::ToggleButton viewOn { "View" };
     juce::ComboBox style, maxLookahead, oversampling;
     juce::Label maxLookaheadLabel, oversamplingLabel;
     CompressorLearnButton learn { proc };

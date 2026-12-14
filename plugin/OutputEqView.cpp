@@ -15,9 +15,10 @@ const juce::StringArray placeNames { "Stereo", "Left", "Right", "Mid", "Side" };
 OutputEqView::OutputEqView (TransposeProcessor& p, const juce::String& prefixToUse, outeq::Tap& tapToUse, const juce::String& tooltip)
     : proc (p), prefix (prefixToUse), tap (tapToUse), bound (p.state(), prefixToUse)
 {
-    setTooltip (tooltip + "\nDouble-click: a new band (near the edges: a low or high cut). Drag a dot: frequency and gain "
-                          "(Shift: finer). Mouse wheel on a dot: Q (how narrow). Alt+click: bypass. Right-click: type, slope, "
-                          "placement (stereo, left, right, mid, side), remove.");
+    setTooltip (tooltip + "\nClick empty space: a new band (near the edges: a low or high cut). Click a dot: that band on/off. "
+                          "Double-click a dot: remove it. Drag a dot: frequency and gain (Shift: finer). Mouse wheel on a dot: "
+                          "Q (how narrow). Right-click: type, slope, placement (stereo, left, right, mid, side), remove.");
+    eqOn = p.state().getRawParameterValue (outeq::onId (prefix));
     history.assign (fftSize, 0.0f);
     fftData.assign (2 * fftSize, 0.0f);
     spectrum.assign (fftSize / 2 + 1, specFloor);
@@ -250,13 +251,14 @@ void OutputEqView::paint (juce::Graphics& g)
         g.strokePath (path, juce::PathStrokeType (2.0f));
     }
 
+    const bool eqIsOn = eqOn->load() > 0.5f;   // switched by the power button beside the page's EQ button
     for (int b = 0; b < tp::OutputEq::bands; ++b)
     {
         if (! on[(size_t) b])
             continue;
         const bool bypassed = value (b, "Byp") > 0.5f;
         const auto dot = dotOf (b);
-        const auto colour = placeColours[juce::jlimit (0, 4, (int) value (b, "Place"))];
+        const auto colour = placeColours[juce::jlimit (0, 4, (int) value (b, "Place"))].withMultipliedAlpha (eqIsOn ? 1.0f : 0.4f);
         const juce::Rectangle<float> d (dot.x - 7.0f, dot.y - 7.0f, 14.0f, 14.0f);
         if (bypassed)
         {
@@ -271,28 +273,37 @@ void OutputEqView::paint (juce::Graphics& g)
         g.setColour (bypassed ? theme::textDim : theme::onAccent);
         g.drawText (juce::String (b + 1), d, juce::Justification::centred);
     }
+    g.setColour (theme::textDim);
+    g.setFont (juce::FontOptions (13.0f));
     if (std::none_of (on.begin(), on.end(), [] (bool o) { return o; }))
-    {
-        g.setColour (theme::textDim);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawText ("Double-click to add a band", r, juce::Justification::centred);
-    }
+        g.drawText ("Click to add a band", r, juce::Justification::centred);
+    else if (! eqIsOn)
+        g.drawText ("EQ off (the bands are kept)", r.withTrimmedBottom (r.getHeight() * 0.6f), juce::Justification::centred);
+}
+
+void OutputEqView::toggleBypass (int band)
+{
+    param (band, "Byp")->beginChangeGesture();
+    set (band, "Byp", value (band, "Byp") > 0.5f ? 0.0f : 1.0f);
+    param (band, "Byp")->endChangeGesture();
 }
 
 void OutputEqView::mouseDown (const juce::MouseEvent& e)
 {
-    const int b = bandAt (e.position);
+    if (e.getNumberOfClicks() == 1)
+        justAdded = toggledByClick = -1;
+    int b = bandAt (e.position);
     if (b < 0)
-        return;
-    if (e.mods.isPopupMenu())
-        return showMenu (b);
-    if (e.mods.isAltDown())
     {
-        param (b, "Byp")->beginChangeGesture();
-        set (b, "Byp", value (b, "Byp") > 0.5f ? 0.0f : 1.0f);
-        param (b, "Byp")->endChangeGesture();
-        return;
+        // a click on empty space makes a band there; holding the button down drags it at once
+        if (e.mods.isPopupMenu() || ! plot().contains (e.position) || (b = addBand (e.position)) < 0)
+            return;
+        justAdded = b;
     }
+    else if (e.mods.isPopupMenu())
+        return showMenu (b);
+    else if (e.mods.isAltDown())   // the old way to bypass still works
+        return toggleBypass (b);
     dragging = b;
     dragFrom = e.position;
     startFreq = value (b, "Freq");
@@ -313,19 +324,33 @@ void OutputEqView::mouseDrag (const juce::MouseEvent& e)
         set (dragging, "Gain", juce::jlimit (-range, range, startGain - moved.y / (r.getHeight() * 0.5f) * range));
 }
 
-void OutputEqView::mouseUp (const juce::MouseEvent&)
+void OutputEqView::mouseUp (const juce::MouseEvent& e)
 {
     if (dragging < 0)
         return;
     param (dragging, "Freq")->endChangeGesture();
     param (dragging, "Gain")->endChangeGesture();
+    // a plain click on a dot (no drag, not the click that made it): that band on/off
+    if (! e.mouseWasDraggedSinceMouseDown() && e.getNumberOfClicks() == 1 && dragging != justAdded)
+    {
+        toggleBypass (dragging);
+        toggledByClick = dragging;
+    }
     dragging = -1;
 }
 
+// JUCE calls this after the second click's mouseUp
 void OutputEqView::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (bandAt (e.position) < 0 && plot().contains (e.position))
-        addBand (e.position);
+    const int b = bandAt (e.position);
+    if (b < 0 || b == justAdded)
+        return;   // a double-click on empty space makes one band, as before
+    if (b == toggledByClick)
+        toggleBypass (b);   // the first click switched it: back as it was, so Undo brings it back the same
+    param (b, "On")->beginChangeGesture();
+    set (b, "On", 0.0f);
+    param (b, "On")->endChangeGesture();
+    justAdded = toggledByClick = -1;
 }
 
 void OutputEqView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)

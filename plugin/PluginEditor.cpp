@@ -6,7 +6,6 @@ using namespace gt;
 
 namespace
 {
-constexpr int rowHeight = 34;
 constexpr int headerHeight = 50;
 
 juce::PropertiesFile::Options settingsOptions()
@@ -248,7 +247,7 @@ MainView::Row& MainView::addRow (std::vector<std::unique_ptr<Row>>& rows, const 
     row.label.setText (name, juce::dontSendNotification);
     row.label.setColour (juce::Label::textColourId, theme::textDim);
     row.label.setTooltip (tip);
-    row.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 76, 22);
+    knobs::makeKnob (row.slider);
     row.slider.setTooltip (tip);
     row.attachment = std::make_unique<SliderAttachment> (proc.state(), id, row.slider);
     row.slider.setParameter (*proc.state().getParameter (id));
@@ -257,18 +256,17 @@ MainView::Row& MainView::addRow (std::vector<std::unique_ptr<Row>>& rows, const 
     return row;
 }
 
-void MainView::layoutRows (std::vector<std::unique_ptr<Row>>& rows, int first, int count, juce::Rectangle<int> area, int columns)
+// The knobs of rows, in groups: groupOf[i] is the group of rows[i].
+std::vector<knobs::Item> MainView::knobItems (std::vector<std::unique_ptr<Row>>& rows, std::initializer_list<int> groupOf)
 {
-    const int perColumn = (count + columns - 1) / columns;
-    const int columnWidth = area.getWidth() / columns;
-    for (int i = 0; i < count; ++i)
+    std::vector<knobs::Item> items;
+    int i = 0;
+    for (int group : groupOf)
     {
-        auto r = juce::Rectangle<int> (area.getX() + (i / perColumn) * columnWidth, area.getY() + (i % perColumn) * rowHeight,
-                                       columnWidth - (columns > 1 ? 16 : 0), rowHeight);
-        auto& row = *rows[(size_t) (first + i)];
-        row.label.setBounds (r.removeFromLeft (100));
-        row.slider.setBounds (r.reduced (0, 4));
+        auto& row = *rows[(size_t) i++];
+        items.push_back ({ &row.label, &row.slider, knobs::Item::knob, group });
     }
+    return items;
 }
 
 void MainView::newTakes()
@@ -378,16 +376,11 @@ void MainView::resized()
     transposeOn.setBounds (transposeHead.removeFromLeft (180));
     transposeMeter.setBounds (transposeHead.removeFromRight (120).reduced (0, 4));
     t.removeFromTop (8);
-    layoutRows (transposeRows, 0, 2, t.removeFromTop (rowHeight * 2), 1);   // Transpose, Fine
-    auto modeRow = t.removeFromTop (rowHeight);
-    modeLabel.setBounds (modeRow.removeFromLeft (100));
-    mode.setBounds (modeRow.removeFromLeft (140).reduced (0, 4));
-    layoutRows (transposeRows, 2, 2, t.removeFromTop (rowHeight * 2), 1);   // Mix, Output
-    auto toneRow = t.removeFromTop (rowHeight);
-    learnButton.setBounds (toneRow.removeFromRight (80).reduced (0, 5));
-    toneRow.removeFromRight (8);
-    layoutRows (transposeRows, 4, 1, toneRow, 1);                             // Tone match
-    layoutRows (transposeRows, 5, 2, t.removeFromTop (rowHeight * 2), 1);   // Pickup, Resonance
+    // Transpose, Fine and Mode; Mix, Output and Tone match; Pickup, Resonance and the Learn button that sets them
+    auto transposeItems = knobItems (transposeRows, { 0, 0, 1, 1, 1, 2, 2 });
+    transposeItems.insert (transposeItems.begin() + 2, { &modeLabel, &mode, knobs::Item::combo, 0 });
+    transposeItems.push_back ({ nullptr, &learnButton, knobs::Item::toggle, 2 });
+    knobs::layout (transposeItems, t);
 
     auto d = doublerPanel.reduced (14, 12);
     auto head = d.removeFromTop (28);
@@ -401,7 +394,8 @@ void MainView::resized()
     head.removeFromRight (8);
     doublerViewOn.setBounds (head.removeFromRight (70));
     d.removeFromTop (8);
-    layoutRows (doublerRows, 0, (int) doublerRows.size(), d, 2);
+    // timing; pitch; level and tone; decorrelation, width and the copies' level
+    knobs::layout (knobItems (doublerRows, { 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3 }), d.removeFromTop (2 * knobs::maxRowHeight));
 }
 
 // ---------------------------------------------------------------- LearnButton

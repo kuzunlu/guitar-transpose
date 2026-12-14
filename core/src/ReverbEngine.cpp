@@ -855,8 +855,10 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
         const double wetL = mid + sideSig, wetR = mid - sideSig;
         if (s.wetTap != nullptr)
             s.wetTap[n] = static_cast<float>(0.5 * (wetL + wetR));
-        out[0][n] = static_cast<float>(((1.0 - mix) * dryL + mix * wetL) * outL);
-        out[1][n] = static_cast<float>(((1.0 - mix) * dryR + mix * wetR) * outR);
+        // like the Delay: up to 50 % the dry stays whole and the reverb comes up; above, the dry fades out
+        const double dryShare = std::min(1.0, 2.0 * (1.0 - mix)), wetShare = std::min(1.0, 2.0 * mix);
+        out[0][n] = static_cast<float>((dryShare * dryL + wetShare * wetL) * outL);
+        out[1][n] = static_cast<float>((dryShare * dryR + wetShare * wetR) * outR);
     }
 
     if (lengthsMoving)   // Space moved: the loop EQ follows the new lengths

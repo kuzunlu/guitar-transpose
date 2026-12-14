@@ -1,5 +1,6 @@
 #include "DelayModPanel.h"
 
+#include "KnobLayout.h"
 #include "Theme.h"
 
 #include <map>
@@ -1027,9 +1028,7 @@ void delayui::paintMarks (juce::Graphics& g, DelaySection& delay, const juce::St
     if (slider != nullptr && t >= 0 && t < (int) delay.targets().size() && delay.modulated[(size_t) t].load())
     {
         auto* p = delay.targets()[(size_t) t].parameter;
-        const float pos = (float) slider->getPositionOfValue (p->convertFrom0to1 (delay.modulatedValue[(size_t) t].load()));
-        g.setColour (theme::accent);
-        g.fillRect ((float) slider->getX() + pos - 1.0f, (float) slider->getBounds().getCentreY() - 7.0f, 2.0f, 14.0f);
+        knobs::paintModulation (g, *slider, p->convertFrom0to1 (delay.modulatedValue[(size_t) t].load()));
     }
 }
 

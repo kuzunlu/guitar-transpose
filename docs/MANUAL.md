@@ -41,19 +41,23 @@ with more room, and gives tips on what to use when.
 3. Put it on your guitar track, **after your amp sim**. Use a **stereo** track: the Doubler, Delay and Reverb need
    stereo (in Ableton every audio track is stereo, so this is normal).
 4. Every section starts switched off (Transpose is on, but at 0 semitones it does nothing). Switch on what you need
-   with the tick box at the top of each tab.
+   with the power button at the top of each tab.
 
 ---
 
 ## 2. Things that work the same everywhere
 
-**On/off.** Each section has an on/off tick box. A section that is off and has faded out uses **no CPU** and adds
+**On/off.** Each section has a big on/off button with a power sign and its name, at the top left of its tab. Yellow
+= on. A section that is off and has faded out uses **no CPU** and adds
 **no delay**. Switching on or off fades softly over 20 ms, so it never clicks.
 
-**Changing a value.**
-- Drag a slider or knob: **right or up** = more, **left or down** = less. Clicking does not make it jump. Hold
-  **Shift** while you start dragging to move 10 times finer (also for the mouse wheel).
-- **Ctrl+click** or **double-click** a slider: back to its default.
+**Changing a value.** Every control is a knob with its name above and its value below. The white ticks around it
+mark the range (the long ones: the start, the middle and the end). The **yellow tick** marks its starting value. The
+glowing green line points at the value now.
+- Drag a knob: **right or up** = more, **left or down** = less. You can start anywhere on the knob; clicking does
+  not make it jump. Hold **Shift** while you start dragging to move 10 times finer (also for the mouse wheel or a
+  two-finger swipe on a touchpad).
+- **Double-click** (or double-tap) a knob, or **Ctrl+click** it: back to its starting value (the yellow tick).
 - Click the number box and type a value. You can type `1k` (1000 Hz), a note like `A4` or `C#3+13` (for a
   frequency), `2x` (for a level: +6 dB), or `50%` (the middle of the range).
 
@@ -109,7 +113,7 @@ level in the mix, and more "glue".
 
 ### Quick start
 
-1. Tick **Compressor**.
+1. Switch on **Compressor** (the power button).
 2. Click **Learn**, choose **6 dB (medium)**, and play the part for 10 seconds the way you will play it. Learn sets
    the Threshold so your loudest notes are turned down by 6 dB, and the Gain so the level stays about the same.
 3. Try a few **Styles**. For a guitar compressor pedal sound, try **Pedal**. For gentle glue, **Smooth** or **Opto**.
@@ -279,7 +283,7 @@ delay, and it works on mono tracks too.
 
 ### Quick start
 
-1. Tick **Envelope Filter**. Control **Envelope**, Type **Low pass**.
+1. Switch on **Envelope Filter** (the power button). Control **Envelope**, Type **Low pass**.
 2. Play. Watch the **envelope bar**. Set **Sensitivity** so your hardest picks fill it and soft notes reach about
    halfway.
 3. Set **From** (where it rests) and **To** (where a hard pick takes it). 300 Hz to 2500 Hz is a good start.
@@ -321,7 +325,7 @@ way round: a hard pick moves it toward From.
 ### Play it with a wah pedal
 
 1. Choose Control **Pedal** and Type **Wah**. From about 400 Hz, To about 2200 Hz.
-2. Click **MIDI Learn** in the header and choose **Learn**. Move the **Pedal** slider, then move your expression pedal.
+2. Click **MIDI Learn** in the header and choose **Learn**. Move the **Pedal** knob, then move your expression pedal.
 3. The pedal now moves the filter. (In Ableton, the MIDI track's **MIDI To** must be this track.)
 
 ### Recipes
@@ -355,7 +359,7 @@ guitar. (Beta.)
 |---|---|
 | **Transpose** | Semitones up or down. -2 = one whole step down (E standard to D standard). |
 | **Fine** | A small extra shift in cents (100 cents = 1 semitone). |
-| **Mix** | 100 % = only the shifted guitar. Lower values blend in the original. |
+| **Mix** | 100 % = only the shifted guitar. Up to 50 % the original stays at full level and only the shifted guitar comes up (50 % = both at full level: a harmony); above 50 % the original gets quieter. |
 | **Output** | The volume after the section. |
 | **Tone match / Pickup / Resonance / Learn** | A shifter moves your pickup's tone peak down with the notes, which sounds dull and woolly. Tone match puts it back. Click **Learn** and play for about 20 seconds (single notes and chords all over the neck, with the pickup you use): it sets Pickup and Resonance for your guitar once. |
 
@@ -370,7 +374,7 @@ Turns one take into a real-sounding double (or quad) track. It is not a widener 
 each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player
 recording the part again. The original is take 1 and moves too, so no take is always first.
 
-1. Tick **Doubler**. **Takes = 2** (double) is the main feature. 4 (quad) is beta and can sound a bit phasey.
+1. Switch on **Doubler** (the power button). **Takes = 2** (double) is the main feature. 4 (quad) is beta and can sound a bit phasey.
 2. Click **New takes** until you like it. The same setting always sounds the same, and it is saved with the project.
 
 | Control | What it does |
@@ -407,7 +411,7 @@ too (Pan then works like Standard).
 
 ### Quick start
 
-1. Tick **Tremolo**. Type **Standard**, Shape **Sine**.
+1. Switch on **Tremolo** (the power button). Type **Standard**, Shape **Sine**.
 2. **Rate** sets the speed (4-6 Hz is the classic amp sound), **Depth** how deep it goes (50-70 %).
 3. To play in time with the song, pick a note value in **Sync** (1/8 or 1/16 are common).
 4. Try **Harmonic** for the swirling sound of some 1960s amps.
@@ -503,7 +507,7 @@ analog sounds, and moving, changing echoes.
 
 ### Quick start
 
-1. Tick **Delay**.
+1. Switch on **Delay** (the power button).
 2. Pick a **Style**. *Clean Digital* for clear echoes, *Studio Tape* or *Bucket Brigade* for warm ones.
 3. On the **Time** tab, set **Sync** to *1/4* (one echo per beat) or *1/8* with Note *Dotted* (the popular "dotted
    eighth" rhythm). Or leave Sync Off and set **Time** in milliseconds.
@@ -689,10 +693,13 @@ full parametric EQ on the **echoes only**, as they come out. Your dry guitar is 
 echoes into the mix: cut the lows so they do not muddy the bass, dip the range where your guitar sits so the echoes
 stay behind it, or roll off the highs.
 
-- Up to **8 bands**. Every band starts off: **double-click** to add one. Near the left or right edge you get a low or
-  high cut, elsewhere a bell.
+- Up to **8 bands**. Every band starts off: **click** empty space to add one. Near the left or right edge you get a
+  low or high cut, elsewhere a bell. Hold the button down after the click to drag the new band at once.
+- **Click a dot**: that band off (an empty ring) or on again. **Double-click a dot**: remove the band.
 - **Drag a dot**: frequency (left/right) and gain (up/down). Shift: finer. **Mouse wheel**: Q (how narrow).
-- **Alt+click**: bypass a band. **Right-click**: its type (bell, low/high shelf, low/high cut 6 to 96 dB/oct, notch,
+- The **power button** right beside the **EQ** button in the header switches the whole EQ off and on, also while the
+  echo views show. The bands stay as they are, so you can compare with and without.
+- **Right-click** a dot: its type (bell, low/high shelf, low/high cut 6 to 96 dB/oct, notch,
   band pass, tilt shelf, all pass, brickwall cuts), slope, placement (Stereo, Left, Right, Mid, Side) and Remove.
 - Behind the curves: the spectrum of the echoes, after the EQ.
 - Unlike the filters (which work in the loop), this EQ works **once**: every echo gets the same shape.
@@ -778,11 +785,10 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 
 ### Quick start
 
-1. Tick **Reverb**.
+1. Switch on **Reverb** (the power button).
 2. Choose a **Style**: *Modern* for natural rooms, *Plate* for a classic studio sound, *Spring* for an amp's spring
    reverb.
-3. Set **Space**: 20-35 for a room, 45-60 for a hall, 70+ for huge spaces. Click the word **Space** to pick a room
-   from a list.
+3. Set **Space**: 20-35 for a room, 45-60 for a hall, 70+ for huge spaces.
 4. Set **Mix** to 15-30 %. More, and your guitar moves further back into the room.
 5. If the reverb blurs fast playing, add **Ducking** (30-50 %) or a little **Predelay** (20-40 ms).
 
@@ -817,7 +823,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 
 | Control | What it does |
 |---|---|
-| **Space** | The size of the room and how long it rings, together: from a small ambience (0.2 s) to a cathedral (10 s). Click the word **Space** for a list of rooms: small ambience, small room, room, studio, chamber, hall, large hall, church, cathedral. |
+| **Space** | The size of the room and how long it rings, together: from a small ambience (0.2 s) to a cathedral (10 s). |
 | **Decay** | Rings shorter or longer than Space sets: 25 % (a quarter as long) to 400 % (four times as long), without changing the room size. A small room with a long decay sounds unreal on purpose. |
 | **Predelay** | The gap before the reverb starts, 0-500 ms. 10-40 ms keeps the attack of your notes clear. |
 | **Pre sync / Pre offset** | Locks the predelay to the song tempo (1/4 ... 1/32). The offset stretches it: 150 % = dotted, 67 % = triplet. |
@@ -836,7 +842,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 
 | Control | What it does |
 |---|---|
-| **Mix** | How much reverb against your dry guitar. 100 % when the plugin sits on a send/return track. |
+| **Mix** | How much reverb against your dry guitar. Like the Delay: up to 50 % the guitar stays at full level and only the reverb comes up; above 50 % the guitar gets quieter. Use 100 % when the plugin sits on a send/return track. |
 | **Ducking** | The reverb gets quieter while you play and blooms in the gaps, so fast parts stay clear. Up to 24 dB. |
 | **Gate hold / Gate sync** | How long the Auto Gate stays open after you stop playing, in ms or locked to the tempo. |
 | **Shimmer / Shim. pitch** | Shimmer style only: how much of the tail is pitched and fed back in (so it climbs higher and higher), and by how much: +12 = an octave, +7 = a fifth, -12 = an octave down. |
@@ -878,9 +884,13 @@ A full parametric EQ on the **reverb sound only**. Your dry guitar is never touc
 room: cut the lows so the reverb does not muddy the mix, dip the range where your guitar sits so the room stays
 behind it, or roll off the highs for a darker room.
 
-- Up to **8 bands**, all off at first: **double-click** to add one (near the left or right edge: a low or high cut).
-- **Drag a dot**: frequency and gain. Shift: finer. **Mouse wheel**: Q (how narrow). **Alt+click**: bypass.
-- **Right-click**: the type (bell, low/high shelf, low/high cut from 6 to 96 dB/oct, notch, band pass, tilt shelf,
+- Up to **8 bands**, all off at first: **click** empty space to add one (near the left or right edge: a low or high
+  cut).
+- **Click a dot**: that band off or on again. **Double-click a dot**: remove it.
+- **Drag a dot**: frequency and gain. Shift: finer. **Mouse wheel**: Q (how narrow).
+- The **power button** right beside the **EQ** button in the header switches the whole EQ off and on, also from the
+  main reverb view; the bands are kept.
+- **Right-click** a dot: the type (bell, low/high shelf, low/high cut from 6 to 96 dB/oct, notch, band pass, tilt shelf,
   all pass, brickwall cuts), slope, placement (Stereo, Left, Right, Mid, Side) and Remove.
 - Behind the curves: the spectrum of the reverb, after the EQ.
 - The Delay tab's modulation can move the bands' frequency, gain and Q.

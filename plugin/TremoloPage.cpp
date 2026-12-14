@@ -328,7 +328,8 @@ void TremoloPage::resized()
     auto r = getLocalBounds();
     header = r.removeFromTop (40);
     auto h = header.reduced (10, 6);
-    tremOn.setBounds (h.removeFromLeft (100));
+    tremOn.setBounds (h.removeFromLeft (118));
+    h.removeFromLeft (8);
     type.setBounds (h.removeFromLeft (130));
     h.removeFromLeft (8);
     sectionPresets.setBounds (h.removeFromLeft (76));

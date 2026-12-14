@@ -1,13 +1,14 @@
 #pragma once
 
 #include "Controls.h"
+#include "KnobLayout.h"
 #include "Theme.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// The rows of controls under a section's display (Tremolo and Envelope filter, PLAN 21): columns of labelled
-// sliders, choice boxes and switches, each one bound to a parameter. A column fills from the top; nextColumn()
-// starts the next one.
+// The controls under a section's display (Tremolo and Envelope filter, PLAN 21): groups of knobs, choice boxes and
+// switches, each one bound to a parameter, laid out as rows of knobs (KnobLayout.h). A group takes up to
+// rowsPerColumn controls; nextColumn() starts the next one.
 namespace gt
 {
 
@@ -27,8 +28,8 @@ public:
     void addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
     {
         auto& c = add (id, name, tip);
-        c.slider = std::make_unique<FineSlider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-        c.slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+        c.slider = std::make_unique<FineSlider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+        knobs::makeKnob (*c.slider);
         c.slider->setTooltip (tip);
         c.sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, *c.slider);
         c.slider->setParameter (*state.getParameter (id));
@@ -82,18 +83,12 @@ public:
 
     void resized() override
     {
-        const int columnWidth = getWidth() / columns;
+        std::vector<knobs::Item> items;
         for (auto& c : cells)
-        {
-            auto cell = juce::Rectangle<int> (c->column * columnWidth, c->row * rowHeight, columnWidth - 12, rowHeight);
-            if (c->toggle != nullptr)
-            {
-                c->toggle->setBounds (cell);
-                continue;
-            }
-            c->label.setBounds (cell.removeFromLeft (86));
-            c->control()->setBounds (c->combo != nullptr ? cell.removeFromLeft (130).reduced (0, 4) : cell.reduced (0, 4));
-        }
+            items.push_back ({ c->toggle != nullptr ? nullptr : &c->label, c->control(),
+                               c->slider != nullptr ? knobs::Item::knob : c->combo != nullptr ? knobs::Item::combo : knobs::Item::toggle,
+                               c->column });
+        knobs::layout (items, getLocalBounds());
     }
 
 private:

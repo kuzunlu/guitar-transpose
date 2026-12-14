@@ -21,7 +21,7 @@ Download the setup .exe from [Releases](https://github.com/kuzunlu/guitar-transp
 ## Use the doubler
 
 1. Put Guitar Tools on a **stereo** track, after your amp sim.
-2. Tick **Doubler**. Takes = 2 (double) is the main feature; 4 (quad) is beta.
+2. Switch on **Doubler** (the power button). Takes = 2 (double) is the main feature; 4 (quad) is beta.
 3. Press **New takes** until you like it. Hover over any control for help.
 4. For recorded tracks, set **Mode** to **Studio** (it changes only the Doubler): it listens ahead (about 0.7 s, Ableton
    makes up for it), finds every pick, lets takes come early as well as late, and gives the copies new overtone detail.

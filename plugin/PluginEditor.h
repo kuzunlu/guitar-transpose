@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Controls.h"
+#include "KnobLayout.h"
 #include "CompressorPage.h"
 #include "SectionTools.h"
 #include "DelayPage.h"
@@ -49,16 +50,16 @@ public:
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
 
-    // A label, a horizontal slider with its value on the right, and the link to the parameter.
+    // A label, a knob with its value below (made a knob in addRow), and the link to the parameter.
     struct Row
     {
         juce::Label label;
-        gt::FineSlider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        gt::FineSlider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
         std::unique_ptr<SliderAttachment> attachment;
     };
 
     Row& addRow (std::vector<std::unique_ptr<Row>>& rows, const juce::String& id, const juce::String& name, const juce::String& tip);
-    static void layoutRows (std::vector<std::unique_ptr<Row>>& rows, int first, int count, juce::Rectangle<int> area, int columns);
+    static std::vector<gt::knobs::Item> knobItems (std::vector<std::unique_ptr<Row>>& rows, std::initializer_list<int> groupOf);
     void newTakes();
     void showTab (int tab);
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
@@ -67,8 +68,8 @@ private:
     gt::theme::LookAndFeel lnf;
     gt::theme::DelayedTooltipWindow tooltips { this };
 
-    juce::ToggleButton transposeOn { "Transpose (beta)" };
-    juce::ToggleButton doublerOn { "Doubler" };
+    gt::PowerButton transposeOn { "Transpose (beta)" };
+    gt::PowerButton doublerOn { "Doubler" };
     juce::Label modeLabel, takesLabel;
     juce::ComboBox mode, takes;
     juce::TextButton newTakesButton { "New takes" };

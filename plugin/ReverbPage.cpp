@@ -1,6 +1,7 @@
 #include "ReverbPage.h"
 
 #include "DelayModPanel.h"
+#include "KnobLayout.h"
 #include "Theme.h"
 
 using namespace gt;
@@ -47,6 +48,7 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
 
     gt::setUpEqButton (eqButton, "reverb", [this] (bool on) { showOutputEq (on); });
     addAndMakeVisible (eqButton);
+    addToggle (eqPower, outeq::onId ("rv"), gt::eqPowerTip);
     addChildComponent (outputEq);
 
     piano.setTooltip ("Piano\nShows a piano under the view. While it shows, bands you drag snap to notes.");
@@ -81,11 +83,8 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     addAndMakeVisible (analyzer);
 
     // four columns, five rows each
-    auto& spaceRow = addSlider ("rvSpace", "Space", "Space\nThe size of the room and how long it rings, together: from a small "
-                                                    "ambience (0.2 s) to a cathedral (10 s). The view shows the decay time it gives. "
-                                                    "Click the word Space for rooms to jump to.");
-    spaceRow.label.addMouseListener (this, false);
-    spaceLabel = &spaceRow.label;
+    addSlider ("rvSpace", "Space", "Space\nThe size of the room and how long it rings, together: from a small ambience (0.2 s) "
+                                   "to a cathedral (10 s). The view shows the decay time it gives.");
     addSlider ("rvDecay", "Decay", "Decay Rate\nMakes the reverb ring shorter or longer than Space sets: 25 % ... 400 %.");
     addSlider ("rvPredelay", "Predelay", "Predelay\nThe gap before the reverb starts. A little keeps the guitar clear in front.");
     addCombo ("rvPredelaySync", "Pre sync", syncItems, "Predelay sync\nLocks the predelay to the song tempo. Off = the Predelay time in ms.");
@@ -165,34 +164,10 @@ void ReverbPage::mouseDown (const juce::MouseEvent& e)
         {
             if (e.mods.isPopupMenu())   // right-click a name: modulation
                 return delayui::modulationMenu (proc, row->label, row->id);
-            if (const auto slots = delayui::slotsOf (proc.delaySection(), row->id); ! slots.empty() && e.eventComponent != spaceLabel)
-            {
+            if (const auto slots = delayui::slotsOf (proc.delaySection(), row->id); ! slots.empty())
                 juce::CallOutBox::launchAsynchronously (delayui::slotList (proc, slots), row->label.getScreenBounds(), nullptr);
-                return;
-            }
-            if (e.eventComponent == spaceLabel)
-                showSpaceMenu();
             return;
         }
-}
-
-void ReverbPage::showSpaceMenu()
-{
-    juce::PopupMenu menu;
-    const char* names[] = { "Small ambience (0.2 s)", "Small room", "Room", "Studio", "Chamber", "Hall", "Large hall", "Church", "Cathedral (10 s)" };
-    const float values[] = { 0.0f, 15.0f, 28.0f, 38.0f, 48.0f, 60.0f, 72.0f, 85.0f, 100.0f };
-    for (int i = 0; i < 9; ++i)
-        menu.addItem (1 + i, names[i]);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (spaceLabel),
-                        [this, values] (int id)
-                        {
-                            if (id < 1)
-                                return;
-                            auto* p = proc.state().getParameter ("rvSpace");
-                            p->beginChangeGesture();
-                            p->setValueNotifyingHost (p->convertTo0to1 (values[id - 1]));
-                            p->endChangeGesture();
-                        });
 }
 
 ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
@@ -201,7 +176,7 @@ ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::Stri
     row.label.setText (name, juce::dontSendNotification);
     row.label.setColour (juce::Label::textColourId, theme::textDim);
     row.label.setTooltip (tip);
-    row.slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 68, 22);
+    knobs::makeKnob (row.slider);
     row.slider.setTooltip (tip);
     row.sliderAttachment = std::make_unique<SliderAttachment> (proc.state(), id, row.slider);
     row.slider.setParameter (*proc.state().getParameter (id));
@@ -281,7 +256,7 @@ void ReverbPage::resized()
 
     header = r.removeFromTop (30);
     auto h = header;   // left: on, style, switches; right: the EQ and view options (about 1000 px in all)
-    reverbOn.setBounds (h.removeFromLeft (90));
+    reverbOn.setBounds (h.removeFromLeft (104));
     h.removeFromLeft (8);
     style.setBounds (h.removeFromLeft (110).reduced (0, 2));
     h.removeFromLeft (16);
@@ -291,6 +266,7 @@ void ReverbPage::resized()
     sectionPresets.setBounds (h.removeFromLeft (64).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));
     eqButton.setBounds (h.removeFromRight (52).reduced (0, 1));
+    eqPower.setBounds (h.removeFromRight (32).reduced (0, 1));   // right against the EQ button
     h.removeFromRight (10);
     piano.setBounds (h.removeFromRight (66));
 
@@ -302,21 +278,13 @@ void ReverbPage::resized()
     analyzer.setBounds (r.getRight() - 196, r.getY() + 6, 150, 24);
     meter.setBounds (r.getRight() - 330, r.getY() + 8, 124, 20);
 
-    const int columns = 4, perColumn = 5;
-    const int columnWidth = controls.getWidth() / columns;
+    const int perColumn = 5;   // a group of five: what used to be one column
+    std::vector<knobs::Item> items;
     for (int i = 0; i < (int) rows.size(); ++i)
-    {
-        if (rows[(size_t) i] == nullptr)
-            continue;
-        auto& row = *rows[(size_t) i];
-        auto cell = juce::Rectangle<int> (controls.getX() + (i / perColumn) * columnWidth, controls.getY() + (i % perColumn) * rowHeight,
-                                          columnWidth - 14, rowHeight);
-        row.label.setBounds (cell.removeFromLeft (78));
-        if (row.isCombo)
-            row.combo.setBounds (cell.removeFromLeft (110).reduced (0, 4));
-        else
-            row.slider.setBounds (cell.reduced (0, 4));
-    }
+        if (auto* row = rows[(size_t) i].get())
+            items.push_back ({ &row->label, row->isCombo ? (juce::Component*) &row->combo : &row->slider,
+                               row->isCombo ? knobs::Item::combo : knobs::Item::knob, i / perColumn });
+    knobs::layout (items, controls);
     overlay.setBounds (getLocalBounds());
     overlay.toFront (false);
 }

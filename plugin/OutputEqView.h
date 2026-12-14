@@ -6,8 +6,9 @@
 #include <juce_dsp/juce_dsp.h>
 
 // The Output EQ of the Delay or the Reverb: one curve per placement over the spectrum of the wet sound (after the
-// EQ), with a dot per band. Double-click: a new band (near the edges: a low or high cut). Drag a dot: frequency and
-// gain (Shift: finer). Mouse wheel on a dot: Q. Alt+click: bypass. Right-click: type, slope, placement, remove.
+// EQ), with a dot per band (dim while the whole EQ is off: the power button beside the page's EQ button). Click empty
+// space: a new band (near the edges: a low or high cut). Click a dot: its band on/off (bypass). Double-click a dot: remove it. Drag a dot: frequency and gain
+// (Shift: finer). Mouse wheel on a dot: Q. Right-click: type, slope, placement, remove.
 // It only measures while it shows; the audio side sends nothing otherwise.
 class OutputEqView final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
@@ -40,12 +41,16 @@ private:
     void set (int band, const char* field, float v);
     static bool usesGain (int type);
     void showMenu (int band);
+    void toggleBypass (int band);
 
     TransposeProcessor& proc;
     const juce::String prefix;
     outeq::Tap& tap;
     outeq::Bound bound;
+    std::atomic<float>* eqOn = nullptr;   // the whole EQ on or off
     int dragging = -1;
+    int justAdded = -1;     // the band the last click made: the second click of a double-click must not remove it
+    int toggledByClick = -1; // the band the last click switched: a double-click switches it back before removing it
     juce::Point<float> dragFrom;
     float startFreq = 0.0f, startGain = 0.0f;
     tp::OutputEq::Bands drawn {};               // what the curves were made from

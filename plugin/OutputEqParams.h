@@ -12,6 +12,7 @@
 namespace outeq
 {
 juce::String id (const juce::String& prefix, int band, const char* field);   // prefix "dl" or "rv"
+juce::String onId (const juce::String& prefix);                             // the whole EQ on/off: "dlOqOn"
 
 // Until 0.5.1 the Reverb had a Post EQ ("rvEq3Gain"); it became the Reverb's EQ ("rvOq3Gain"), with the same types,
 // ranges and placements in the same order. upgradeId renames one ID (others come back as they are); upgradeState
@@ -28,12 +29,14 @@ class Bound
 {
 public:
     Bound (juce::AudioProcessorValueTreeState& state, const juce::String& prefix);
-    // A bypassed band is not enabled. value: how to read a parameter (the Reverb's modulation), or plain.
+    // A bypassed band, or any band while the whole EQ is off, is not enabled. value: how to read a parameter (the
+    // Reverb's modulation), or plain.
     tp::OutputEq::Bands read (const std::function<float (const std::atomic<float>*)>& value = {}) const;
 
 private:
     struct Ptrs { std::atomic<float>*on, *type, *freq, *gain, *q, *slope, *place, *byp; };
     std::array<Ptrs, tp::OutputEq::bands> ptrs {};
+    std::atomic<float>* eqOn = nullptr;
 };
 
 // The section's wet sound (mono) for the view's spectrum, only written while the view shows.

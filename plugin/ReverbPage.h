@@ -17,7 +17,7 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
     void visibilityChanged() override;   // JUCE tells only this page, not its views, when the tab is shown
-    void mouseDown (const juce::MouseEvent& e) override;   // from the controls' names and the Space label
+    void mouseDown (const juce::MouseEvent& e) override;   // from the controls' names
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -27,7 +27,7 @@ private:
     struct Row
     {
         juce::Label label;
-        gt::FineSlider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
+        gt::FineSlider slider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
         juce::ComboBox combo;
         std::unique_ptr<SliderAttachment> sliderAttachment;
         std::unique_ptr<ComboAttachment> comboAttachment;
@@ -54,13 +54,13 @@ private:
     juce::ToggleButton& addToggle (juce::ToggleButton& b, const juce::String& id, const juce::String& tip);
     void updateStyleButtons();
     void link (juce::Slider& moved, const juce::String& otherId);
-    void showSpaceMenu();
 
     TransposeProcessor& proc;
     ReverbDisplay display;
     OutputEqView outputEq;   // in place of the display while the EQ button is on
 
-    juce::ToggleButton reverbOn { "Reverb" }, freeze { "Freeze" }, gate { "Auto Gate" }, viewOn { "View" },
+    gt::PowerButton reverbOn { "Reverb" };
+    juce::ToggleButton freeze { "Freeze" }, gate { "Auto Gate" }, viewOn { "View" },
         piano { "Piano" }, trails { "Trails" };
     juce::TextButton sectionPresets { "Presets" };
     gt::SectionMeter meter;
@@ -70,6 +70,7 @@ private:
     Row* shimmerRow = nullptr;
     Row* pitchRow = nullptr;
     juce::TextButton eqButton { "EQ" };
+    gt::PowerButton eqPower { "" };   // the whole EQ on or off, beside the EQ button
     void showOutputEq (bool show);
     juce::ComboBox analyzer;
     std::unique_ptr<juce::ParameterAttachment> analyzerAttachment;
@@ -77,7 +78,6 @@ private:
     std::unique_ptr<juce::ParameterAttachment> styleAttachment, viewAttachment;
     std::vector<std::unique_ptr<Row>> rows;
     juce::Rectangle<int> header;
-    juce::Label* spaceLabel = nullptr;
     bool linking = false;
     std::pair<double, double> linkStart;
 };

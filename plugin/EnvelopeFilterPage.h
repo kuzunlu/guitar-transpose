@@ -62,7 +62,8 @@ private:
     TransposeProcessor& proc;
     EnvelopeFilterDisplay display;
     gt::ControlGrid grid;
-    juce::ToggleButton filterOn { "Envelope Filter" }, viewOn { "View" };
+    gt::PowerButton filterOn { "Envelope Filter" };
+    juce::ToggleButton viewOn { "View" };
     juce::ComboBox control;
     juce::TextButton sectionPresets { "Presets" };
     gt::SectionMeter meter;

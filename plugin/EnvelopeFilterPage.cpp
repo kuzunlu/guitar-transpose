@@ -326,7 +326,8 @@ void EnvelopeFilterPage::resized()
     auto r = getLocalBounds();
     header = r.removeFromTop (40);
     auto h = header.reduced (10, 6);
-    filterOn.setBounds (h.removeFromLeft (140));
+    filterOn.setBounds (h.removeFromLeft (164));
+    h.removeFromLeft (8);
     control.setBounds (h.removeFromLeft (120));
     h.removeFromLeft (8);
     sectionPresets.setBounds (h.removeFromLeft (76));

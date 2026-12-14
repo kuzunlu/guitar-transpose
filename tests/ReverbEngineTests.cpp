@@ -113,6 +113,29 @@ TEST_CASE("Reverb: safe before prepare(), and Mix 0 passes the input through unt
     CHECK(out.right == in);
 }
 
+TEST_CASE("Reverb: Mix keeps the dry whole up to 50 % and the reverb whole from 50 %, like the Delay")
+{
+    const auto in = noise(48000);
+    auto at = [&in](float mix)
+    {
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        auto p = wetOnly();
+        p.mix = mix;
+        r.setParams(p);
+        return run(r, in, in);
+    };
+    const auto wet = at(1.0f), quarter = at(0.25f), half = at(0.5f), threeQuarters = at(0.75f);
+    double worst = 0.0;
+    for (size_t n = 4800; n < in.size(); ++n)   // after the first 0.1 s (the controls ramp in)
+    {
+        worst = std::max(worst, std::abs((double) quarter.left[n] - (in[n] + 0.5 * wet.left[n])));
+        worst = std::max(worst, std::abs((double) half.left[n] - (in[n] + wet.left[n])));
+        worst = std::max(worst, std::abs((double) threeQuarters.right[n] - (0.5 * in[n] + wet.right[n])));
+    }
+    CHECK(worst < 1e-4);
+}
+
 TEST_CASE("Reverb: the measured decay time per octave follows the target, in every style")
 {
     const auto style = GENERATE(0, 1, 2, 3, 4, 5);

@@ -85,9 +85,11 @@ private:
     OutputEqView outputEq;   // in place of the echo and filter views while the EQ button is on
     Overlay overlay { *this };
 
-    juce::ToggleButton delayOn { "Delay" }, freeze { "Freeze" }, reverse { "Reverse" }, viewOn { "View" };
+    gt::PowerButton delayOn { "Delay" };
+    juce::ToggleButton freeze { "Freeze" }, reverse { "Reverse" }, viewOn { "View" };
     juce::ComboBox mode, style, order, analyzer;
     juce::TextButton tapButton { "Tap" }, tapsMode { "Taps" }, patterns { "Pattern" }, sectionPresets { "Delay presets" }, eqButton { "EQ" };
+    gt::PowerButton eqPower { "" };   // the whole EQ on or off, beside the EQ button
     void showEq (bool show);
     gt::SectionMeter meter;
     std::unique_ptr<ComboAttachment> modeAttachment, orderAttachment;

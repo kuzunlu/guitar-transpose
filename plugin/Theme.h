@@ -18,6 +18,7 @@ namespace gt::theme
     inline const juce::Colour accent      { 0xffffc94a };
     inline const juce::Colour onAccent    { 0xff1b1c20 }; // text on an accent-coloured button
     inline const juce::Colour outline     { 0xff3a3f4a }; // thin edge of buttons, boxes and text fields
+    inline const juce::Colour phosphor    { 0xff8dffb4 }; // the glowing pointer of the knobs
 
     // One colour per take: the original first.
     inline const juce::Colour takeColours[4] { juce::Colour (0xffe6e6e6), juce::Colour (0xffffc94a),
@@ -173,6 +174,61 @@ namespace gt::theme
                 g.fillRoundedRectangle ((float) (x + width) - 1.0f, mid - h * 0.5f, 2.0f, h, 1.0f);
             }
             juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, style, slider);
+        }
+
+        // Knobs: a scale of clear ticks around a dark body (the starting value's tick in the accent colour, so it is
+        // clear where a double-tap goes) and a thick, glowing phosphor pointer. Small knobs (the Delay's modulation)
+        // leave out the ticks.
+        void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos, float startAngle,
+                               float endAngle, juce::Slider& slider) override
+        {
+            const auto area = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
+            const float outer = juce::jmin (area.getWidth(), area.getHeight()) * 0.5f - 3.0f;   // room for the long ticks
+            const bool ticks = outer >= 16.0f;
+            const float radius = ticks ? outer - 5.0f : outer;
+            const auto c = area.getCentre();
+            const float alpha = slider.isEnabled() ? 1.0f : 0.45f;
+            auto pointAt = [c] (float angle, float r) { return c.getPointOnCircumference (r, angle); };
+            const float defaultPos = slider.isDoubleClickReturnEnabled()
+                                         ? (float) slider.valueToProportionOfLength (slider.getDoubleClickReturnValue()) : 0.0f;
+
+            if (ticks)
+                for (int i = 0; i <= 10; ++i)
+                {
+                    const float angle = startAngle + (float) i / 10.0f * (endAngle - startAngle);
+                    const bool major = i == 0 || i == 5 || i == 10;
+                    g.setColour (text.withMultipliedAlpha (alpha * (major ? 0.95f : 0.6f)));
+                    g.drawLine ({ pointAt (angle, radius + 2.0f), pointAt (angle, outer + (major ? 2.0f : 0.5f)) }, major ? 2.5f : 2.0f);
+                }
+            const float defaultAngle = startAngle + juce::jlimit (0.0f, 1.0f, defaultPos) * (endAngle - startAngle);
+            if (ticks)
+            {
+                g.setColour (accent.withMultipliedAlpha (alpha));
+                g.drawLine ({ pointAt (defaultAngle, radius + 1.5f), pointAt (defaultAngle, outer + 2.5f) }, 3.0f);
+            }
+
+            // the track, on the body's edge
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+            juce::Path track;
+            track.addCentredArc (c.x, c.y, radius, radius, 0.0f, startAngle, endAngle, true);
+            g.setColour (outline.withMultipliedAlpha (alpha));
+            g.strokePath (track, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            // the body
+            const float body = radius - 3.0f;
+            g.setGradientFill (juce::ColourGradient (panelLight.brighter (0.25f), c.x, c.y - body, background, c.x, c.y + body, false));
+            g.fillEllipse (juce::Rectangle<float> (body * 2.0f, body * 2.0f).withCentre (c));
+            g.setColour ((slider.isMouseOverOrDragging() && slider.isEnabled() ? textDim : outline).withMultipliedAlpha (alpha));
+            g.drawEllipse (juce::Rectangle<float> (body * 2.0f, body * 2.0f).withCentre (c), 1.0f);
+
+            // the pointer: a thick bright line out to the track, a narrow glow close around it, and a bright tip
+            const auto from = pointAt (angle, body * 0.15f), to = pointAt (angle, radius);
+            const float thick = ticks ? 3.5f : 2.5f;
+            g.setColour (phosphor.withAlpha (0.35f * alpha));
+            g.drawLine ({ from, to }, thick + 3.0f);
+            g.setColour (phosphor.brighter (0.5f).withMultipliedAlpha (alpha));
+            g.drawLine ({ from, to }, thick);
+            g.fillEllipse (juce::Rectangle<float> (thick * 1.8f, thick * 1.8f).withCentre (to));
         }
 
         // Tooltips: wider and left-aligned so long help texts are easy to read.

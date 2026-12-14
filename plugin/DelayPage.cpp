@@ -1,12 +1,12 @@
 #include "DelayPage.h"
 
+#include "KnobLayout.h"
 #include "Theme.h"
 
 using namespace gt;
 
 namespace
 {
-constexpr int rowHeight = 25;
 
 juce::String sid (const char* prefix, int i, const char* field)
 {
@@ -219,6 +219,7 @@ DelayPage::DelayPage (TransposeProcessor& p)
 
     gt::setUpEqButton (eqButton, "delay", [this] (bool on) { showEq (on); });
     addAndMakeVisible (eqButton);
+    addHeaderToggle (eqPower, outeq::onId ("dl"), gt::eqPowerTip);
     addChildComponent (outputEq);
 
     addAndMakeVisible (modPanel);
@@ -258,8 +259,8 @@ DelayPage::Cell& DelayPage::add (const juce::String& id, const juce::String& nam
 DelayPage::Cell& DelayPage::addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
 {
     auto& c = add (id, name, tip);
-    c.slider = std::make_unique<FineSlider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    c.slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 20);
+    c.slider = std::make_unique<FineSlider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+    knobs::makeKnob (*c.slider);
     c.slider->setTooltip (tip);
     c.sliderAttachment = std::make_unique<SliderAttachment> (proc.state(), id, *c.slider);
     c.slider->setParameter (*proc.state().getParameter (id));
@@ -411,10 +412,7 @@ void DelayPage::Overlay::paint (juce::Graphics& g)
         if (c->slider != nullptr && d.modulated[(size_t) c->target].load())
         {
             auto* p = d.targets()[(size_t) c->target].parameter;
-            const float pos = (float) c->slider->getPositionOfValue (p->convertFrom0to1 (d.modulatedValue[(size_t) c->target].load()));
-            const float px = (float) c->slider->getX() + pos, cy = (float) c->slider->getBounds().getCentreY();
-            g.setColour (theme::accent);
-            g.fillRect (px - 1.0f, cy - 7.0f, 2.0f, 14.0f);
+            knobs::paintModulation (g, *c->slider, p->convertFrom0to1 (d.modulatedValue[(size_t) c->target].load()));
         }
     }
 }
@@ -621,7 +619,8 @@ void DelayPage::resized()
     auto r = getLocalBounds().reduced (2, 0);
     header = r.removeFromTop (28);
     auto h = header;
-    delayOn.setBounds (h.removeFromLeft (78));
+    delayOn.setBounds (h.removeFromLeft (96));
+    h.removeFromLeft (8);
     mode.setBounds (h.removeFromLeft (104).reduced (0, 2));
     h.removeFromLeft (6);
     style.setBounds (h.removeFromLeft (150).reduced (0, 2));
@@ -631,6 +630,7 @@ void DelayPage::resized()
     tapButton.setBounds (h.removeFromLeft (46).reduced (0, 2));
     viewOn.setBounds (h.removeFromRight (62));
     eqButton.setBounds (h.removeFromRight (52).reduced (0, 2));
+    eqPower.setBounds (h.removeFromRight (32).reduced (0, 2));   // right against the EQ button
     h.removeFromRight (10);
     analyzer.setBounds (h.removeFromRight (150).reduced (0, 2));
     h.removeFromRight (6);
@@ -654,21 +654,18 @@ void DelayPage::resized()
     tabRow.removeFromRight (10);
     sectionPresets.setBounds (tabRow.removeFromRight (100));
     r.removeFromTop (6);
-    controlsArea = r.removeFromTop (rowsPerColumn * rowHeight).reduced (6, 0);
-    const int columnWidth = controlsArea.getWidth() / columns;
+    // each tab's knob rows; the controls area is as tall as the tab that needs the most, the modulation gets the rest
+    std::vector<std::vector<knobs::Item>> tabs (tabButtons.size());
     for (auto& c : cells)
-    {
-        auto cell = juce::Rectangle<int> (controlsArea.getX() + c->column * columnWidth, controlsArea.getY() + c->row * rowHeight,
-                                          columnWidth - 10, rowHeight);
-        if (c->toggle != nullptr)
-        {
-            c->label.setBounds (cell.removeFromLeft (16));
-            c->toggle->setBounds (cell);
-            continue;
-        }
-        c->label.setBounds (cell.removeFromLeft (76));
-        c->control()->setBounds (c->combo != nullptr ? cell.removeFromLeft (118).reduced (0, 2) : cell.reduced (0, 3));
-    }
+        tabs[(size_t) c->tab].push_back ({ &c->label, c->control(),
+                                           c->slider != nullptr ? knobs::Item::knob : c->combo != nullptr ? knobs::Item::combo : knobs::Item::toggle,
+                                           c->column });
+    int needed = 0;
+    for (const auto& items : tabs)
+        needed = juce::jmax (needed, knobs::heightFor (items, r.getWidth() - 12));
+    controlsArea = r.removeFromTop (needed).reduced (6, 0);
+    for (const auto& items : tabs)
+        knobs::layout (items, controlsArea);
     r.removeFromTop (12);
     modPanel.setBounds (r);
     overlay.setBounds (getLocalBounds());

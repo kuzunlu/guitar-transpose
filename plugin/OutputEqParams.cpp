@@ -166,6 +166,13 @@ void addParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout,
                     choice (id (prefix, b, "Place"), n + "Placement", { "Stereo", "Left", "Right", "Mid", "Side" }, 0),
                     toggle (id (prefix, b, "Byp"), n + "Bypass"));
     }
+    // added in 0.6.2: the whole EQ on or off, its bands kept; on, so old projects sound the same
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { onId (prefix), 11 }, sectionName + " Output EQ On", true));
+}
+
+juce::String onId (const juce::String& prefix)
+{
+    return prefix + "OqOn";
 }
 
 Bound::Bound (juce::AudioProcessorValueTreeState& state, const juce::String& prefix)
@@ -174,16 +181,18 @@ Bound::Bound (juce::AudioProcessorValueTreeState& state, const juce::String& pre
     for (int b = 0; b < tp::OutputEq::bands; ++b)
         ptrs[(size_t) b] = { get (b, "On"), get (b, "Type"), get (b, "Freq"), get (b, "Gain"),
                              get (b, "Q"), get (b, "Slope"), get (b, "Place"), get (b, "Byp") };
+    eqOn = state.getRawParameterValue (onId (prefix));
 }
 
 tp::OutputEq::Bands Bound::read (const std::function<float (const std::atomic<float>*)>& value) const
 {
     auto v = [&value] (const std::atomic<float>* raw) { return value ? value (raw) : raw->load(); };
     tp::OutputEq::Bands bands {};
+    const bool all = eqOn->load() > 0.5f;
     for (int b = 0; b < tp::OutputEq::bands; ++b)
     {
         const auto& p = ptrs[(size_t) b];
-        bands[(size_t) b] = { v (p.on) > 0.5f && v (p.byp) < 0.5f, (int) v (p.type), v (p.freq), v (p.gain),
+        bands[(size_t) b] = { all && v (p.on) > 0.5f && v (p.byp) < 0.5f, (int) v (p.type), v (p.freq), v (p.gain),
                               v (p.q), slopes[juce::jlimit (0, 8, (int) v (p.slope))], (int) v (p.place) };
     }
     return bands;

@@ -344,7 +344,9 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             auto* out = buffer.getWritePointer (ch);
             if (on > 0.0f)   // not running: its buffers hold nothing to mix
             {
-                const float section = wet * transposeBuffer.getSample (ch, i) + (1.0f - wet) * dryBuffer.getSample (ch, i);
+                // like the Delay: up to 50 % the dry stays whole and the shifted sound comes up; above, the dry fades out
+                const float section = juce::jmin (1.0f, 2.0f * wet) * transposeBuffer.getSample (ch, i)
+                                      + juce::jmin (1.0f, 2.0f * (1.0f - wet)) * dryBuffer.getSample (ch, i);
                 out[i] = on * section + (1.0f - on) * out[i];
             }
             out[i] *= gain;

@@ -191,6 +191,28 @@ TEST_CASE("Plugin: Live transpose is 2 ms late down, 7 ms up, and in tune (in bo
     }
 }
 
+TEST_CASE("Plugin: Transpose Mix keeps the dry whole up to 50 % and the shifted sound whole from 50 %, like the Delay")
+{
+    std::vector<float> x(48000);
+    for (size_t i = 0; i < x.size(); ++i)
+        x[i] = 0.3f * (float) std::sin(2.0 * juce::MathConstants<double>::pi * 196.0 * (double) i / 48000.0);
+    auto at = [&x](float mix)
+    {
+        Plugin p;
+        p.set("transpose", -2.0f);
+        p.set("mix", mix);
+        return p.run(x);
+    };
+    const auto wet = at(100.0f), dry = at(0.0f), quarter = at(25.0f), threeQuarters = at(75.0f);
+    double worst = 0.0;
+    for (int i = 4800; i < (int) x.size(); ++i)   // after the fade-in
+    {
+        worst = std::max(worst, std::abs((double) quarter.getSample(0, i) - (dry.getSample(0, i) + 0.5 * wet.getSample(0, i))));
+        worst = std::max(worst, std::abs((double) threeQuarters.getSample(0, i) - (0.5 * dry.getSample(0, i) + wet.getSample(0, i))));
+    }
+    CHECK(worst < 1e-4);
+}
+
 TEST_CASE("Plugin: Studio render turns a recorded DI file into a transposed one, lined up with it")
 {
     Plugin p;
@@ -1837,7 +1859,7 @@ TEST_CASE("Plugin window: a view measures only while its tab shows")
     CHECK(! comp.viewWanted.load());
 }
 
-TEST_CASE("Plugin window: a slider goes up when dragged right or up, and down when dragged left or down")
+TEST_CASE("Plugin window: a knob goes up when dragged right or up, and down when dragged left or down; a double-click resets it")
 {
     Plugin p;
     Window w(p);
@@ -1846,7 +1868,7 @@ TEST_CASE("Plugin window: a slider goes up when dragged right or up, and down wh
     {
         for (auto* c : root->getChildren())
         {
-            if (auto* s = dynamic_cast<gt::FineSlider*>(c); s != nullptr && s->isShowing() && ! s->isRotary())
+            if (auto* s = dynamic_cast<gt::FineSlider*>(c); s != nullptr && s->isShowing())
                 return s;
             if (auto* s = shown(c))
                 return s;
@@ -1855,8 +1877,9 @@ TEST_CASE("Plugin window: a slider goes up when dragged right or up, and down wh
     };
     auto* slider = shown(w.editor.get());
     REQUIRE(slider != nullptr);
+    CHECK(slider->isRotary());   // every slider is a knob
     slider->setValue(slider->proportionOfLengthToValue(0.5), juce::sendNotificationSync);
-    const juce::Point<int> at { 20, slider->getHeight() / 2 };
+    const juce::Point<int> at { slider->getWidth() / 2, (slider->getHeight() - 18) / 2 };   // the knob, above its value box
     auto dragBy = [&](int dx, int dy)
     {
         const double before = slider->valueToProportionOfLength(slider->getValue());
@@ -1870,6 +1893,10 @@ TEST_CASE("Plugin window: a slider goes up when dragged right or up, and down wh
     // the same distance moves the same amount either way
     const double right = dragBy(30, 0), up = dragBy(0, -30);
     CHECK(std::abs(right - up) < 0.01);
+
+    // a double-click on the knob: back to its starting value
+    w.doubleClick(*slider, at);
+    CHECK(slider->getValue() == slider->getDoubleClickReturnValue());
 }
 
 TEST_CASE("Plugin window: the EQ button of the Delay and the Reverb shows the EQ in the big view; a double-click adds a band")
@@ -1939,6 +1966,87 @@ TEST_CASE("Plugin window: the EQ button of the Delay and the Reverb shows the EQ
     pump(50);
     CHECK(! reverbTap.wanted.load());
     CHECK(p.proc->reverbSection().viewWanted.load());
+}
+
+TEST_CASE("Plugin window: in the EQ a click adds a band, a click on a dot switches it, a double-click removes it; the power button beside the EQ button switches the EQ")
+{
+    Plugin p;
+    Window w(p);
+    w.showTab(MainView::tabDelay);
+    auto* delay = findChild<DelayPage>(w.editor.get());
+    REQUIRE(delay != nullptr);
+    auto* eq = findChild<OutputEqView>(delay);
+    REQUIRE(eq != nullptr);
+    findButton(delay, "EQ")->triggerClick();
+    pump(50);
+    REQUIRE(eq->isShowing());
+    const auto plot = eq->getLocalBounds().toFloat().reduced(8.0f).withTrimmedBottom(12.0f);
+    auto enabled = [&p](int band) { return p.proc->delaySection().currentParams(120.0).outputEq[(size_t) band].enabled; };
+
+    // one click on empty space: a band there
+    const juce::Point<int> at { (int) plot.getCentreX(), (int) (plot.getCentreY() - plot.getHeight() / 4.0f) };
+    w.click(*eq, at);
+    w.time += 500;
+    CHECK(p.get("dlOq1On") == 1.0f);
+    CHECK(p.get("dlOq1Byp") == 0.0f);   // the click that made it does not switch it
+    CHECK(enabled(0));
+
+    // a click on its dot: off, and again: on
+    w.click(*eq, eq->dotOf(0).toInt());
+    w.time += 500;
+    CHECK(p.get("dlOq1Byp") == 1.0f);
+    CHECK(! enabled(0));
+    w.click(*eq, eq->dotOf(0).toInt());
+    w.time += 500;
+    CHECK(p.get("dlOq1Byp") == 0.0f);
+
+    // a double-click on empty space still makes just one band
+    w.doubleClick(*eq, { (int) plot.getX() + (int) plot.getWidth() / 4, (int) plot.getCentreY() });
+    CHECK(p.get("dlOq2On") == 1.0f);
+    CHECK(p.get("dlOq3On") == 0.0f);
+
+    // a double-click on a dot: gone, and not left switched off
+    w.doubleClick(*eq, eq->dotOf(0).toInt());
+    CHECK(p.get("dlOq1On") == 0.0f);
+    CHECK(p.get("dlOq1Byp") == 0.0f);
+    CHECK(p.get("dlOq2On") == 1.0f);
+
+    // the power button beside the EQ button (no name, only the power sign): the whole EQ off, its bands kept, from the
+    // echo view too
+    gt::PowerButton* power = nullptr;
+    for (auto* c : delay->getChildren())
+        if (auto* b = dynamic_cast<gt::PowerButton*>(c); b != nullptr && b->getButtonText().isEmpty())
+            power = b;
+    REQUIRE(power != nullptr);
+    findButton(delay, "EQ")->triggerClick();   // back to the echo and filter views
+    pump(50);
+    CHECK(! eq->isShowing());
+    CHECK(power->isShowing());
+    CHECK(p.get("dlOqOn") == 1.0f);
+    w.click(*power, power->getLocalBounds().getCentre());
+    CHECK(p.get("dlOqOn") == 0.0f);
+    CHECK(! enabled(1));
+    CHECK(p.get("dlOq2On") == 1.0f);
+    CHECK(p.get("rvOqOn") == 1.0f);   // the Reverb's EQ is not touched
+    w.click(*power, power->getLocalBounds().getCentre());
+    CHECK(enabled(1));
+}
+
+TEST_CASE("Plugin: a project saved before 0.6.2 opens with both EQs on")
+{
+    Plugin p;
+    p.set("dlOqOn", 0.0f);
+    p.set("rvOqOn", 0.0f);
+    juce::XmlElement old("TransposeState");
+    auto* e = old.createNewChildElement("PARAM");
+    e->setAttribute("id", "rvOq1On");
+    e->setAttribute("value", 1.0);
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(old, block);
+    p.proc->setStateInformation(block.getData(), (int) block.getSize());
+    CHECK(p.get("dlOqOn") == 1.0f);
+    CHECK(p.get("rvOqOn") == 1.0f);
+    CHECK(p.proc->reverbSection().currentParams(120.0).outputEq[0].enabled);
 }
 
 TEST_CASE("Plugin window: opens at the saved size and does not write the settings file")
