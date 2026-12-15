@@ -249,7 +249,8 @@ DelayPage::Cell& DelayPage::add (const juce::String& id, const juce::String& nam
     c.row = buildRow++;
     c.target = delay.targetIndex (id);
     c.label.setText (name, juce::dontSendNotification);
-    c.label.setColour (juce::Label::textColourId, theme::textDim);
+    c.label.setFont (juce::FontOptions (16.0f));
+    c.label.setColour (juce::Label::textColourId, theme::text);
     c.label.setTooltip (tip + (c.target >= 0 ? "\n\nModulation: drag a source onto it. Click the name: its slots. Right-click the name: add or remove." : ""));
     c.label.addMouseListener (this, false);
     addAndMakeVisible (c.label);
@@ -637,7 +638,7 @@ void DelayPage::resized()
     order.setBounds (h.removeFromRight (160).reduced (0, 2));
 
     r.removeFromTop (6);
-    auto views = r.removeFromTop (186);
+    auto views = r.removeFromTop (162);
     outputEq.setBounds (views);
     auto echoArea = views.removeFromLeft (views.getWidth() / 2 - 3);
     views.removeFromLeft (6);
@@ -647,7 +648,7 @@ void DelayPage::resized()
     patterns.setBounds (echoArea.getX() + 76, echoArea.getY() + 4, 66, 20);
 
     r.removeFromTop (8);
-    auto tabRow = r.removeFromTop (24);
+    auto tabRow = r.removeFromTop (28);
     for (auto& b : tabButtons)
         b->setBounds (tabRow.removeFromLeft (82).reduced (1, 0));
     meter.setBounds (tabRow.removeFromRight (130).reduced (0, 2));

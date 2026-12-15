@@ -93,7 +93,7 @@ bool GuitarToolsEditor::keyPressed (const juce::KeyPress& key)
 }
 
 MainView::MainView (TransposeProcessor& p)
-    : proc (p), view (p), transposeMeter (p, TransposeProcessor::levelTranspose), doublerMeter (p, TransposeProcessor::levelDoubler),
+    : ComponentMovementWatcher (this), proc (p), view (p), transposeMeter (p, TransposeProcessor::levelTranspose), doublerMeter (p, TransposeProcessor::levelDoubler),
       compressorPage (p), filterPage (p), tremoloPage (p), reverbPage (p), delayPage (p), studioPage (p), toolbar (p), meter (p)
 {
     setLookAndFeel (&lnf);
@@ -121,15 +121,13 @@ MainView::MainView (TransposeProcessor& p)
                             "pickup you use. It then sets Pickup and Resonance once and stops listening. Click again to stop early.");
     addAndMakeVisible (learnButton);
 
-    modeLabel.setText ("Mode", juce::dontSendNotification);
+    modeLabel.setText ("Doubler mode", juce::dontSendNotification);
     modeLabel.setColour (juce::Label::textColourId, theme::textDim);
     addAndMakeVisible (modeLabel);
     mode.addItemList ({ "Live", "Studio" }, 1);
-    mode.setTooltip ("Mode (Doubler)\nLive: for playing, small delay. Studio: for recorded tracks; the Doubler adds about "
-                     "0.7 s of delay: it listens ahead to find every pick, lets takes come early as well as late, and gives "
-                     "the copies new overtone detail. Ableton makes up for the delay on playback.\n"
-                     "Transpose plays with 2 ms of delay (7 ms up) while it shifts. For the best-quality transpose of a recorded "
-                     "track, use the Studio render tab.");
+    mode.setTooltip ("Doubler mode\nUse Live while playing. Studio listens ahead for picks, lets takes come early or late "
+                     "and varies the overtones. It adds about 0.7 s of delay, which Ableton compensates on playback.\n"
+                     "This setting only affects Doubler. For a recorded pitch shift, use the Studio render tab.");
     modeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, "mode", mode);
     addAndMakeVisible (mode);
 
@@ -163,17 +161,16 @@ MainView::MainView (TransposeProcessor& p)
                                                    "0 % = the same offset on every note. 100 % = a new offset on every note.");
     addRow (doublerRows, "timingDrift", "Drift", "Timing drift\nHow fast the player rushes or drags over several notes. "
                                                  "Low = slow, long stretches of rushing or dragging.");
-    addRow (doublerRows, "pitch", "Pitch", "Pitch spread\nHow far a copy may be out of tune on a note, at most (cents). "
-                                           "Real takes: 3-10 cents. More gives a chorus-like sound.");
+    addRow (doublerRows, "pitch", "Pitch", "Pitch spread\nHow far a copy may start sharp or flat. It settles towards the "
+                                           "original tuning as the note rings. Try 4 to 6 cents for a subtle double.");
     addRow (doublerRows, "pitchJitter", "Pitch jitter", "Pitch jitter\nHow much the tuning changes from note to note.");
     addRow (doublerRows, "wander", "Wander", "Pitch wander\nSlow pitch movement inside a long note, like finger pressure changing (cents).");
     addRow (doublerRows, "levelSpread", "Level", "Level spread\nHow much louder or softer a copy may play each note (dB).");
     addRow (doublerRows, "toneSpread", "Tone", "Tone spread\nHow much brighter or darker a copy may play each note "
                                                "(picking harder or softer, or nearer the bridge).");
-    addRow (doublerRows, "decorr", "Decorrelation", "Decorrelation\nGives the copies their own fine detail, so two takes on one "
-                                                    "side do not cancel like a flanger. Keep it high for 4 takes.\n"
-                                                    "Live: scrambles the detail above 600 Hz. Studio: each overtone of a copy "
-                                                    "drifts a little and starts slightly out of tune at every pick, like a new pluck.");
+    addRow (doublerRows, "decorr", "Decorrelation", "Decorrelation\nChanges the balance and phase of each copy's overtones "
+                                                    "on each pick. Studio also lets the overtones drift independently. "
+                                                    "Keep it high for 4 takes.");
     addRow (doublerRows, "width", "Width", "Width\n100 % = takes panned hard left and right. 0 % = all in the middle.");
     addRow (doublerRows, "copies", "Copies level", "Copies level\nVolume of the copies against the original (dB).");
 
@@ -286,6 +283,21 @@ void MainView::changeListenerCallback (juce::ChangeBroadcaster*)
     showTab (tabs.getCurrentTabIndex());
 }
 
+// The host attaches the editor after its controls have become visible. JUCE only notifies
+// the parent in that case. Start the active displays then, and stop them when the host hides us.
+void MainView::componentVisibilityChanged()
+{
+    view.visibilityChanged();
+    transposeMeter.visibilityChanged();
+    doublerMeter.visibilityChanged();
+    meter.visibilityChanged();
+    compressorPage.visibilityChanged();
+    filterPage.visibilityChanged();
+    tremoloPage.visibilityChanged();
+    delayPage.visibilityChanged();
+    reverbPage.visibilityChanged();
+}
+
 bool MainView::isInterestedInFileDrag (const juce::StringArray& files)
 {
     return files.size() == 1 && (IrImport::isImpulseFile (files[0]) || StudioRender::isAudioFile (files[0]));
@@ -376,9 +388,8 @@ void MainView::resized()
     transposeOn.setBounds (transposeHead.removeFromLeft (180));
     transposeMeter.setBounds (transposeHead.removeFromRight (120).reduced (0, 4));
     t.removeFromTop (8);
-    // Transpose, Fine and Mode; Mix, Output and Tone match; Pickup, Resonance and the Learn button that sets them
+    // Transpose and Fine; Mix, Output and Tone match; Pickup, Resonance and Learn
     auto transposeItems = knobItems (transposeRows, { 0, 0, 1, 1, 1, 2, 2 });
-    transposeItems.insert (transposeItems.begin() + 2, { &modeLabel, &mode, knobs::Item::combo, 0 });
     transposeItems.push_back ({ nullptr, &learnButton, knobs::Item::toggle, 2 });
     knobs::layout (transposeItems, t);
 
@@ -395,7 +406,9 @@ void MainView::resized()
     doublerViewOn.setBounds (head.removeFromRight (70));
     d.removeFromTop (8);
     // timing; pitch; level and tone; decorrelation, width and the copies' level
-    knobs::layout (knobItems (doublerRows, { 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3 }), d.removeFromTop (2 * knobs::maxRowHeight));
+    auto doublerItems = knobItems (doublerRows, { 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3 });
+    doublerItems.insert (doublerItems.begin(), { &modeLabel, &mode, knobs::Item::combo, 0 });
+    knobs::layout (doublerItems, d.removeFromTop (2 * knobs::maxRowHeight));
 }
 
 // ---------------------------------------------------------------- LearnButton

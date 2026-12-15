@@ -1,7 +1,9 @@
-// Render a WAV file through one of the transpose engines (PLAN.md 8.1). Not part of a release.
+// Render a WAV file through one of the transpose or doubler engines. Not part of a release.
 //   tp_render <live|varispeed|studio|offline> <semitones> in.wav out.wav [block]
-// The output is 32-bit float with the same rate and channels, not shifted back by the engine's latency.
+//   tp_render <double|double-studio> <seed> in.wav out.wav [block]
+// The output is 32-bit float at the same rate, stereo for the doubler, with the engine's latency.
 // The latency is printed, so a script can line the output up.
+#include "tp/DoublerEngine.h"
 #include "tp/LiveEngine.h"
 #include "tp/OfflineEngine.h"
 #include "tp/SignalsmithEngine.h"
@@ -107,7 +109,8 @@ int main(int argc, char** argv)
 {
     if (argc < 5)
     {
-        std::fprintf(stderr, "usage: tp_render <live|varispeed|studio|offline> <semitones> in.wav out.wav [block]\n");
+        std::fprintf(stderr, "usage: tp_render <live|varispeed|studio|offline> <semitones> in.wav out.wav [block]\n"
+                             "       tp_render <double|double-studio> <seed> in.wav out.wav [block]\n");
         return 1;
     }
     const std::string name = argv[1];
@@ -119,6 +122,31 @@ int main(int argc, char** argv)
     {
         std::fprintf(stderr, "cannot read %s (PCM 16/24/32 or float 32)\n", argv[3]);
         return 2;
+    }
+
+    if (name == "double" || name == "double-studio")
+    {
+        tp::DoublerEngine engine;
+        tp::DoublerParams params;
+        params.seed = static_cast<uint32_t>(std::atoi(argv[2]));
+        params.studio = name == "double-studio";
+        engine.prepare(in.rate, block, in.channels);
+        engine.setParams(params);
+        const size_t frames = in.data[0].size();
+        Audio out { in.rate, 2, std::vector<std::vector<float>>(2, std::vector<float>(frames)) };
+        const auto start = std::chrono::steady_clock::now();
+        for (size_t i = 0; i < frames; i += static_cast<size_t>(block))
+        {
+            const float* input[] = { in.data.front().data() + i, in.data.back().data() + i };
+            float* output[] = { out.data[0].data() + i, out.data[1].data() + i };
+            engine.process(input, output, static_cast<int>(std::min<size_t>(block, frames - i)));
+        }
+        const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        if (!writeWav(argv[4], out))
+            return 3;
+        std::printf("latency %d\ncpu %.2f\npicks %lld\n", engine.latencySamples(), 100.0 * secs * in.rate / frames,
+                    static_cast<long long>(engine.pickCount()));
+        return 0;
     }
 
     if (name == "offline")   // the whole file at once (PLAN 5.8); like the others, the output is `latency` late

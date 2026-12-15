@@ -1,6 +1,7 @@
 #include "tp/DoublerEngine.h"
 
 #include "DoublerStudio.h"
+#include "Biquad.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,13 +19,10 @@ constexpr int spliceFade = 192;      // crossfade when a long note drifts too fa
 constexpr int dMin = 12;             // smallest delay the interpolator allows; also the Live latency
 constexpr double bandMs = 5.0;       // a note may drift this far from its timing before a splice
 constexpr double searchMs = 10.0;    // a matched splice looks this far around the new timing
-constexpr double momentMs = 300.0;   // between picks, a take moves to a new timing about this often
 constexpr double matchMin = 0.8;     // a matched splice needs at least this much likeness, else it waits
 constexpr double pickHz = 1500.0;    // the pick detector listens above this
-constexpr double pickRatio = 4.0;    // pick = power above pickHz jumps by this factor (6 dB)
+constexpr double pickRatio = 5.5;    // reject ordinary peaks during sustained distorted chords
 constexpr double toneHz = 1500.0;    // tone change = gain above this
-constexpr double decorrHz = 600.0;   // the velvet filter only works above this, the low end stays tight
-constexpr double velvetMs = 15.0;
 constexpr double maxTimingMs = 40.0;
 constexpr int corrLen = 480;         // length of the match in a splice search
 
@@ -61,11 +59,78 @@ double panOf(int takes, int t, double w)
     static constexpr double layout[3][4] = { { -1, 1, 0, 0 }, { -1, 1, 0, 0 }, { -1, 1, -0.8, 0.8 } };
     return w * layout[std::clamp(takes, 2, 4) - 2][t];
 }
+// A different pluck changes the relative phases of the harmonics. Keep them still during
+// the sustain. Each all-pass changes phase without carving holes into a copy's spectrum.
+struct PickColour
+{
+    using Bank = std::array<detail::Biquad, 10>;
+    Bank current {}, previous {};
+    std::array<double, 7> frequencies {};
+    double position = 1.0, tilt = 0.0;
+    float amount = 0.0f;
+    int fade = 0, length = 1;
+
+    void configure(float value, double fs)
+    {
+        previous = current;
+        amount = value;
+        current = {};
+        if (value > 0.0f)
+        {
+            for (size_t i = 0; i < frequencies.size(); ++i)
+            {
+                const double f = frequencies[i] * std::pow(0.48 * fs / frequencies[i], 1.0 - value);
+                current[i].design(detail::Biquad::allPass, f, 0.0, 3.8, fs);
+            }
+            // A different picking position favours different groups of overtones.
+            current[7].design(detail::Biquad::peak, 500 * position, tilt * value, 1.8, fs);
+            current[8].design(detail::Biquad::peak, 1050 * position, -tilt * value, 1.8, fs);
+            current[9].design(detail::Biquad::peak, 2100 * position, tilt * value, 1.8, fs);
+        }
+        fade = length = std::max(1, static_cast<int>(0.002 * fs));
+    }
+
+    void pick(detail::Rng& rng, float value, double fs)
+    {
+        double centre = 390.0;
+        for (size_t i = 0; i < 5; ++i)
+        {
+            frequencies[i] = centre * rng.uniform(0.72, 1.32);
+            centre *= 1.22;
+        }
+        position = rng.uniform(0.8, 1.4);
+        frequencies[5] = 1800 * position;
+        frequencies[6] = 3450 * position;
+        tilt = rng.uniform(-6.0, 6.0);
+        configure(value, fs);
+    }
+
+    void reset(detail::Rng& rng, float value, double fs)
+    {
+        pick(rng, value, fs);
+        fade = 0;
+    }
+
+    float process(float input)
+    {
+        float y = input;
+        for (auto& f : current)
+            y = f.process(y);
+        if (fade > 0)
+        {
+            for (auto& f : previous)
+                input = f.process(input);
+            y += (input - y) * (static_cast<float>(--fade) / static_cast<float>(length));
+        }
+        return y;
+    }
+};
 } // namespace
 
-// Pick finder, pick list and overtone drift of the Studio mode.
+// Preallocated per-take filters plus the Studio look-ahead and overtone drift.
 struct DoublerEngine::Studio
 {
+    std::array<PickColour, maxTakes> colour;
     detail::PickFinder finder;
     std::array<detail::DriftStage, maxTakes> drift;
     std::array<int64_t, pickListSize> list {};   // input sample of every pick, by number
@@ -159,10 +224,6 @@ void DoublerEngine::prepare(double sampleRate, int /*maxBlockSize*/, int numInpu
     spliceStrip.assign(static_cast<size_t>(2 * maxReach + corrLen + 2), 0.0f);
     spliceMatch.assign(static_cast<size_t>(2 * maxReach + 2), 0.0);
 
-    const int velvetLen = static_cast<int>(velvetMs * 1e-3 * fs);
-    for (auto& t : takes)
-        t.velvetHistory.assign(static_cast<size_t>(std::max(velvetLen, 1)), 0.0f);
-
     reset();
 }
 
@@ -170,8 +231,6 @@ void DoublerEngine::setParams(const DoublerParams& p)
 {
     if (p.takes != params.takes || p.seed != params.seed || p.studio != params.studio)
         newTakesPending = true;
-    if (p.decorr != params.decorr)
-        velvetPending = true;
     params = p;
     params.takes = std::clamp(params.takes, 2, maxTakes);
     params.timingMs = std::clamp(params.timingMs, 0.0f, static_cast<float>(maxTimingMs));
@@ -225,6 +284,8 @@ void DoublerEngine::reset()
         std::fill(r.begin(), r.end(), 0.0f);
     written = 0;
     pickLo1 = pickLo2 = pickFast = pickSlow = 0.0;
+    previous = slope = edgeFast = edgeSlow = 0.0;
+    picks = 0;
     pickHold = 0;
     studio->finder.reset();
     studio->count = studio->heard = 0;
@@ -254,6 +315,8 @@ void DoublerEngine::startTake(int index, uint64_t seed, uint64_t colourSeed)
     t.rng.state = seed;
     t.colourRng = {};
     t.colourRng.state = colourSeed;
+    t.wanderRng = {};
+    t.wanderRng.state = ~colourSeed;
 
     const bool original = index == 0;
     t.timing.slow = t.rng.normal();
@@ -261,54 +324,21 @@ void DoublerEngine::startTake(int index, uint64_t seed, uint64_t colourSeed)
     t.target = drawDelay(t);
     t.d = t.target;
     t.dOld = t.d;
-    t.cents = original ? 0.0 : 0.5 * params.pitchCents * t.pitch.next(t.rng, params.pitchJitter, params.timingDrift);
-    t.wander = 0.0;
+    drawPitch(t, original);
+    t.wander = t.wanderTarget = 0.0;
+    t.wanderLeft = 0;
     t.fadeLeft = 0;
     t.fadeLen = 1;
     t.fadeEq = true;
-    t.nextMoment = params.studio ? INT64_MAX : drawMoment(t, written);   // Studio: no timing moves between picks
     t.planned = drawDelay(t);
     t.nextPick = studio->count;
 
     t.noteHead = t.noteCount = 0;
     t.noteLevel = t.noteTone = 1.0;
+    t.attackTone = 0.0;
     t.level = t.tone = t.toneLo = 0.0;    // as in the reference: a 0.5 ms fade-in
 
-    // velvet filter: the first tap is the dry signal, then sparse random +-1 pulses that fade by
-    // 30 dB over its length. Scaled to unit energy, so the level stays the same.
-    const int n = static_cast<int>(t.velvetHistory.size());
-    const double spacing = static_cast<double>(n) / velvetPulses;
-    t.velvetPos[0] = 0;
-    t.velvetPulse[0] = 1.0f;
-    t.velvetTaps = 1;
-    for (int k = 1; k < velvetPulses && n > velvetPulses; ++k)
-    {
-        const int pos = std::min(static_cast<int>(k * spacing + t.colourRng.uniform(0.0, spacing - 1.0)), n - 1);
-        const double sign = t.colourRng.uniform(0.0, 1.0) < 0.5 ? -1.0 : 1.0;
-        t.velvetPos[static_cast<size_t>(t.velvetTaps)] = pos;
-        t.velvetPulse[static_cast<size_t>(t.velvetTaps)] = static_cast<float>(sign * std::pow(10.0, -1.5 * pos / n));
-        ++t.velvetTaps;
-    }
-    updateVelvet(t);
-    std::fill(t.velvetHistory.begin(), t.velvetHistory.end(), 0.0f);
-    t.velvetWrite = 0;
-    t.decorrLo1 = t.decorrLo2 = 0.0;
-}
-
-// The decorr amount scales the pulses, not the dry tap; the whole filter keeps unit energy.
-void DoublerEngine::updateVelvet(Take& t) const
-{
-    const double amount = std::clamp(static_cast<double>(params.decorr), 0.0, 1.0);
-    double energy = 1.0;
-    for (int k = 1; k < t.velvetTaps; ++k)
-    {
-        const double g = amount * t.velvetPulse[static_cast<size_t>(k)];
-        t.velvetGain[static_cast<size_t>(k)] = static_cast<float>(g);
-        energy += g * g;
-    }
-    t.velvetGain[0] = 1.0f;
-    for (int k = 0; k < t.velvetTaps; ++k)
-        t.velvetGain[static_cast<size_t>(k)] /= static_cast<float>(std::sqrt(energy));
+    studio->colour[static_cast<size_t>(index)].reset(t.colourRng, params.decorr, fs);
 }
 
 // ---------------------------------------------------------------- processing
@@ -319,12 +349,6 @@ void DoublerEngine::process(const float* const* in, float* const* out, int numSa
         return;
     if (newTakesPending)
         startTakes();
-    if (velvetPending)
-    {
-        for (auto& t : takes)
-            updateVelvet(t);
-        velvetPending = false;
-    }
     for (auto& t : takes)
         t.peak = 0.0f;
 
@@ -417,6 +441,7 @@ bool DoublerEngine::detectPick(const float* mid, int n)
 {
     const double a = onePole(pickHz, fs);
     const double aFast = 1.0 - std::exp(-1.0 / (fs * 0.001));
+    const double aEdge = 1.0 - std::exp(-1.0 / (fs * 0.0006));
     const double aSlow = 1.0 - std::exp(-1.0 / (fs * 0.030));
     bool found = false;
     for (int k = 0; k < n; ++k)
@@ -427,15 +452,24 @@ bool DoublerEngine::detectPick(const float* mid, int n)
         const double h = h1 - pickLo2;
         const double pw = h * h;
         pickFast += aFast * (pw - pickFast);
+        // A saturated lead can have nearly constant high-band energy. A new pick still
+        // makes a short broadband burst, visible in the second difference of the signal.
+        const double delta = mid[k] - previous;
+        const double edge = delta - slope;
+        previous = mid[k];
+        slope = delta;
+        edgeFast += aEdge * (edge * edge - edgeFast);
         if (pickHold > 0)
             --pickHold;
-        else if (pickFast > pickRatio * pickSlow && pickFast > 1e-7)
+        else if ((pickFast > pickRatio * pickSlow && pickFast > 1e-7)
+                 || (edgeFast > 10.0 * edgeSlow && edgeFast > 1e-7))
         {
             found = true;
             ++picks;
             pickHold = static_cast<int>(0.040 * fs);
         }
         pickSlow += aSlow * (pw - pickSlow);
+        edgeSlow += aSlow * (edge * edge - edgeSlow);
     }
     return found;
 }
@@ -453,19 +487,25 @@ void DoublerEngine::processTake(int index, const float* ring, int64_t now, int n
 
     if (onset)
         newNote(t, original, b0);
-    else if (t.fadeLeft == 0 && b0 >= t.nextMoment)
-    {
-        t.nextMoment = drawMoment(t, b0);
-        newMoment(t, original, ring, b0);
-    }
-    else if (t.fadeLeft == 0 && (std::abs(t.d - t.target) > band || t.d < dMin + 1))
+    else if (t.fadeLeft == 0 && (std::abs(t.d - t.target) > band || (t.d < dMin + 1 && t.target - t.d >= 4.0)))
     {
         if (!spliceToward(t, ring, b0, band, static_cast<int>(0.5 * band)))
             jumpTo(t, t.target, spliceFade, true);
     }
 
-    const double wanderCents = original ? 0.0 : params.wanderCents;
-    t.wander += (1.0 - std::exp(-block / (fs * 0.4))) * (wanderCents * t.rng.normal() - t.wander);   // moves over about 0.4 s
+    t.cents += (1.0 - std::exp(-n / (fs * 0.080))) * (t.settledCents - t.cents);
+    // Wander has its own clock and random stream. Short host blocks must not consume
+    // extra timing, level or tuning draws for the next pick.
+    if (!original)
+    {
+        if (t.wanderLeft <= 0)
+        {
+            t.wanderTarget = t.wanderRng.uniform(-1.0, 1.0);
+            t.wanderLeft += std::max(1, static_cast<int>(0.12 * fs));
+        }
+        t.wanderLeft -= n;
+        t.wander += (1.0 - std::exp(-n / (fs * 0.3))) * (params.wanderCents * t.wanderTarget - t.wander);
+    }
     double step = 1.0 - std::pow(2.0, (t.cents + t.wander) / 1200.0);
     if (t.d + n * step < dMin)   // never read the future
         step = (dMin - t.d) / n;
@@ -513,14 +553,13 @@ void DoublerEngine::studioNote(Take& t, bool original, const float* ring, int64_
         if (t.fadeLeft == 0)
             jumpTo(t, t.target, onsetFade, true);
 
-    const double pitchCents = original ? 0.0 : params.pitchCents;
-    t.cents = 0.5 * pitchCents * t.pitch.next(t.rng, params.pitchJitter, params.timingDrift);
+    drawPitch(t, original);
     addNote(t, pick);
     ++t.nextPick;
     t.planned = drawDelay(t);
 }
 
-// Level and tone per pick, then the velvet filter (Live) or the overtone drift (Studio). The level change
+// Level, tone and phase per pick, then the overtone drift in Studio. The level change
 // follows the read head: a note's level starts when its pick is heard in this take.
 void DoublerEngine::colour(int index, float* y, const double* delays, int64_t now, int n)
 {
@@ -528,9 +567,10 @@ void DoublerEngine::colour(int index, float* y, const double* delays, int64_t no
     auto& drift = studio->drift[static_cast<size_t>(index)];
     const double aLevel = onePole(300.0, fs);   // about 0.5 ms smoothing, no clicks
     const double aTone = onePole(toneHz, fs);
-    const double aDecorr = onePole(decorrHz, fs);
-    const bool velvet = params.decorr > 0.0f && ! params.studio;
-    const int hLen = static_cast<int>(t.velvetHistory.size());
+    const double attackDecay = std::exp(-1.0 / (fs * 0.018));
+    auto& filter = studio->colour[static_cast<size_t>(index)];
+    if (filter.amount != params.decorr && filter.fade == 0)
+        filter.configure(params.decorr, fs);
 
     for (int k = 0; k < n; ++k)
     {
@@ -540,33 +580,20 @@ void DoublerEngine::colour(int index, float* y, const double* delays, int64_t no
             const auto& note = t.notes[static_cast<size_t>(t.noteHead)];
             t.noteLevel = note.level;
             t.noteTone = note.tone;
+            t.attackTone = params.tone * t.colourRng.uniform(-0.8, 1.4);
+            filter.pick(t.colourRng, params.decorr, fs);
             t.noteHead = (t.noteHead + 1) % maxNotes;
             --t.noteCount;
             if (params.studio)   // the attack reaches this take now: a new drift field from here
                 drift.attack(now + k - studio->driftOrigin, params.decorr);
         }
         t.level += aLevel * (t.noteLevel - t.level);
-        t.tone += aLevel * (t.noteTone - t.tone);
+        t.tone += aLevel * (t.noteTone * (1.0 + t.attackTone) - t.tone);
+        t.attackTone *= attackDecay;
         t.toneLo += aTone * (y[k] - t.toneLo);
         double v = t.level * (t.toneLo + t.tone * (y[k] - t.toneLo));
 
-        if (velvet)
-        {
-            t.decorrLo1 += aDecorr * (v - t.decorrLo1);
-            t.decorrLo2 += aDecorr * (t.decorrLo1 - t.decorrLo2);
-            t.velvetHistory[static_cast<size_t>(t.velvetWrite)] = static_cast<float>(v - t.decorrLo2);
-            double high = 0.0;
-            for (int i = 0; i < t.velvetTaps; ++i)
-            {
-                int p = t.velvetWrite - t.velvetPos[static_cast<size_t>(i)];
-                if (p < 0)
-                    p += hLen;
-                high += t.velvetGain[static_cast<size_t>(i)] * t.velvetHistory[static_cast<size_t>(p)];
-            }
-            if (++t.velvetWrite == hLen)
-                t.velvetWrite = 0;
-            v = t.decorrLo2 + high;
-        }
+        v = filter.process(static_cast<float>(v));
         y[k] = params.studio ? drift.process(static_cast<float>(v)) : static_cast<float>(v);
     }
 }
@@ -581,9 +608,11 @@ double DoublerEngine::drawDelay(Take& t)
     return dMin + std::min(std::abs(0.5 * spread * roll), spread);
 }
 
-int64_t DoublerEngine::drawMoment(Take& t, int64_t now)
+void DoublerEngine::drawPitch(Take& t, bool original)
 {
-    return now + static_cast<int64_t>(momentMs * 1e-3 * fs * t.rng.uniform(0.5, 1.5));
+    t.cents = original ? 0.0 : 0.5 * params.pitchCents * t.pitch.next(t.rng, params.pitchJitter, params.timingDrift);
+    // The two picks may differ in intonation, but the strings settle towards the same tuning.
+    t.settledCents = 0.30 * t.cents;
 }
 
 void DoublerEngine::addNote(Take& t, int64_t pick)
@@ -604,27 +633,13 @@ void DoublerEngine::addNote(Take& t, int64_t pick)
 void DoublerEngine::newNote(Take& t, bool original, int64_t now)
 {
     t.target = drawDelay(t);
-    const double pitchCents = original ? 0.0 : params.pitchCents;
-    t.cents = 0.5 * pitchCents * t.pitch.next(t.rng, params.pitchJitter, params.timingDrift);
+    drawPitch(t, original);
     addNote(t, now);
-    t.nextMoment = drawMoment(t, now);
     if (t.fadeLeft == 0)
-        jumpTo(t, t.target, onsetFade, true);
-}
-
-// Between picks: new timing and pitch, reached with a matched splice.
-// If no good match is found the take keeps its timing and tries again.
-void DoublerEngine::newMoment(Take& t, bool original, const float* ring, int64_t now)
-{
-    const double old = t.target;
-    t.target = drawDelay(t);
-    if (std::abs(t.d - t.target) >= 24.0 && !spliceToward(t, ring, now, searchMs * 1e-3 * fs, 24))
     {
-        t.target = old;
-        return;
+        const int beforePick = static_cast<int>(std::min(t.d, t.target));
+        jumpTo(t, t.target, std::min(beforePick, onsetFade), true);
     }
-    const double pitchCents = original ? 0.0 : params.pitchCents;
-    t.cents = 0.5 * pitchCents * t.pitch.next(t.rng, params.pitchJitter, params.timingDrift);
 }
 
 // Jump by a whole number of waveform periods (best match of the recent past), as close to the

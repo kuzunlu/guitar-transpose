@@ -51,12 +51,14 @@ private:
     bool xyOnly = false;
     juce::TextButton addButton { "+" }, xyOnlyButton { "XY only" }, allSlots { "All slots" }, addSlot { "+ Slot" };
     juce::Label title, slotTitle;
+    juce::Component sourceList;
+    juce::Viewport sourceView;
     std::vector<std::unique_ptr<juce::Component>> sourceRows;
     std::unique_ptr<juce::Component> editor;
     juce::Viewport slotView;
     juce::Component slotList;
     std::vector<std::unique_ptr<juce::Component>> slotRows;
     std::vector<int> shownSlots;
-    int lastSignature = -1;
-    int signature();   // changes when the sources or slots change, so the panel rebuilds
+    unsigned int lastSignature = 0;
+    unsigned int signature();   // changes when the sources or slots change, so the panel rebuilds
 };

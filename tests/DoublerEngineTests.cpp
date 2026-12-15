@@ -159,6 +159,55 @@ TEST_CASE("Doubler: every take keeps its timing inside the range, and the copies
     }
 }
 
+TEST_CASE("Doubler: a pick burst on a compressed lead starts a new take, a sustain does not")
+{
+    tp::DoublerEngine d;
+    d.prepare(fs, 64, 1);
+    tp::DoublerParams p;
+    p.wanderCents = 0;
+    d.setParams(p);
+    Signal lead(96000);
+    const auto scratch = noise(96000, 0.23f, 42);
+    for (size_t i = 0; i < lead.size(); ++i)
+    {
+        double t = static_cast<double>(i) / fs;
+        lead[i] = static_cast<float>(0.32 * std::tanh(3.5 * std::sin(2 * pi * 294 * t)));
+        if (i < 48000 && i % 12000 < 64)
+            lead[i] += scratch[i];
+    }
+    run(d, lead, 64);
+    CHECK(d.pickCount() == 4);
+    CHECK(std::abs(d.takeCents(1)) < 0.31 * p.pitchCents);
+    d.reset();
+    CHECK(d.pickCount() == 0);
+}
+
+TEST_CASE("Doubler: a new pick changes the copy even with timing and tuning locked")
+{
+    tp::DoublerEngine d;
+    d.prepare(fs, 64, 1);
+    tp::DoublerParams p;
+    p.timingMs = p.pitchCents = p.wanderCents = p.levelDb = p.tone = 0.0f;
+    d.setParams(p);
+    const auto note = plucks(12000);
+    auto x = note;
+    x.resize(24000, 0.0f);
+    x.insert(x.end(), note.begin(), note.end());
+    const auto y = run(d, x, 64);
+    double diff = 0.0;
+    for (size_t i = 32; i < 12000; ++i)
+    {
+        const double v = y.right[i] - y.right[i + 24000];
+        diff += v * v;
+    }
+    CHECK(diff > 0.05 * energy(y.right));
+    p.decorr = 0;
+    d.setParams(p);
+    d.reset();
+    const auto dry = run(d, x, 64);
+    CHECK(std::abs(energy(dry.left) - energy(dry.right)) < 0.02 * energy(dry.left));
+}
+
 TEST_CASE("Doubler: output power equals the input's in both speakers together")
 {
     const auto takes = GENERATE(2, 3, 4);
@@ -258,9 +307,9 @@ Signal ksPlucks()
 
 TEST_CASE("Doubler Studio: the pick finder finds what reference/tp_double_studio.py finds")
 {
-    // python find_picks on the same signal (16 notes, 3 extra picks)
-    const std::vector<int64_t> expected { 64, 12032, 14528, 24064, 36032, 48064, 60032, 72064, 84032, 96064,
-                                          108032, 117952, 120064, 132032, 144064, 156032, 168064, 180032, 190720 };
+    // Python find_picks on the same signal. The old detector found three more in the sustains and tail.
+    const std::vector<int64_t> expected { 64, 12032, 24064, 36032, 48064, 60032, 72064, 84032, 96064,
+                                          108032, 120064, 132032, 144064, 156032, 168064, 180032 };
     const auto x = ksPlucks();
     tp::detail::PickFinder finder;
     finder.prepare(fs);
@@ -274,8 +323,12 @@ TEST_CASE("Doubler Studio: the pick finder finds what reference/tp_double_studio
     }
     std::printf("  picks found: %d, reference: %d\n", static_cast<int>(found.size()), static_cast<int>(expected.size()));
     REQUIRE(found.size() == expected.size());
+    REQUIRE(found.size() == 16);
     for (size_t i = 0; i < found.size(); ++i)
+    {
         CHECK(found[i] == expected[i]);
+        CHECK(std::abs(found[i] - 12000 * static_cast<int64_t>(i)) <= 64);
+    }
 
     tp::DoublerEngine d;   // the engine counts the same picks when they reach the output
     d.prepare(fs, 64, 1);

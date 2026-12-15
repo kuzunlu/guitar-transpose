@@ -1828,6 +1828,85 @@ TEST_CASE("Plugin window: the side-chain EQ adds a band with a double-click, dra
     CHECK(p.get("cpSc2Type") == (float) tp::CompressorBand::lowCut);
 }
 
+TEST_CASE("Plugin window: the opening tab and meters run before the first tab change")
+{
+    Plugin p;
+    Window w(p);
+    p.set("doubler", 1.0f);
+    REQUIRE(p.proc->doublerViewWanted.load());
+    p.run(noise(0.1, p.fs));
+    pump(150);
+    CHECK(p.proc->viewFifo.getNumReady() == 0);
+    CHECK(p.proc->sectionLevels[TransposeProcessor::levelDoubler].in.load() == 0.0f);
+    CHECK(p.proc->sectionLevels[TransposeProcessor::levelTranspose].in.load() == 0.0f);
+    w.editor->setVisible(false);
+    CHECK_FALSE(p.proc->doublerViewWanted.load());
+    w.editor->setVisible(true);
+    CHECK(p.proc->doublerViewWanted.load());
+    w.showTab(MainView::tabDelay);
+    CHECK_FALSE(p.proc->doublerViewWanted.load());
+}
+
+TEST_CASE("Plugin window: every Delay source can be reached, even the last XY pad")
+{
+    Plugin p;
+    Window w(p);
+    w.showTab(MainView::tabDelay);
+    for (auto id : { "dlLfo1On", "dlLfo2On", "dlLfo3On", "dlLfo4On", "dlEg1On", "dlEg2On",
+                     "dlEf1On", "dlEf2On", "dlMidi1On", "dlMidi2On", "dlXy1On", "dlXy2On",
+                     "dlXy3On", "dlXy4On", "dlXy5On", "dlXy6On" })
+        p.set(id, 1.0f);
+    pump(150);
+    auto* panel = findChild<DelayModPanel>(w.editor.get());
+    REQUIRE(panel != nullptr);
+    juce::Viewport* sources = nullptr;
+    for (auto* c : panel->getChildren())
+        if (c->getName() == "Modulation sources")
+            sources = dynamic_cast<juce::Viewport*>(c);
+    REQUIRE(sources != nullptr);
+    auto* list = sources->getViewedComponent();
+    REQUIRE(list != nullptr);
+    REQUIRE(list->getNumChildComponents() == 16);
+    for (auto* row : list->getChildren())
+    {
+        CHECK(row->getHeight() >= 24);
+        sources->setViewPosition(0, row->getY());
+        CHECK(sources->getViewArea().contains(row->getBounds()));
+    }
+    auto* last = list->getChildComponent(15);
+    w.click(*last, last->getLocalBounds().getCentre());
+    pump(60);
+    CHECK(sources->getViewArea().contains(list->getChildComponent(15)->getBounds()));
+    findButton(panel, "XY only")->triggerClick();
+    pump(100);
+    CHECK(list->getNumChildComponents() == 6);
+}
+
+TEST_CASE("Plugin window: knob values show units and keep typed shortcuts")
+{
+    Plugin p;
+    gt::FineSlider slider;
+    for (auto id : { "transpose", "fine", "pickupFreq", "output", "timing", "timingJitter", "cpAttack", "dlLfo1Rate" })
+    {
+        auto& param = *p.proc->state().getParameter(id);
+        juce::AudioProcessorValueTreeState::SliderAttachment attachment(p.proc->state(), id, slider);
+        slider.setParameter(param);
+        auto text = slider.getTextFromValue(slider.getValue());
+        CAPTURE(id, text);
+        CHECK(text.endsWith(param.getLabel()));
+        if (param.getLabel() == "cents")
+        {
+            CHECK(slider.getTextFromValue(-1.0) == "-1 cent");
+            CHECK(slider.getValueFromText("1 cent") == 1.0);
+        }
+        CHECK(std::abs(slider.getValueFromText(text) - slider.getValue()) < 0.001);
+        if (param.getLabel() == "dB")
+            CHECK(std::abs(slider.getValueFromText("2x") - 6.0206) < 0.001);
+        if (param.getLabel() == "Hz")
+            CHECK(slider.getValueFromText("A4") == 440.0);
+    }
+}
+
 TEST_CASE("Plugin window: a view measures only while its tab shows")
 {
     Plugin p;

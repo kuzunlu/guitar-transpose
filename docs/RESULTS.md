@@ -348,3 +348,72 @@ Pure tones through Signalsmith Studio: 82.41 Hz -2 st +19.1 cents, -5 st +13.1; 
 
 Studio engine in C++ (tests/OfflineEngineTests.cpp): pitch within 0.002 cents at -2, -5, +3 st; attack within
 0.3 ms of the original; the same output every time. Tone match: PLAN 6.2.
+
+## Expressive playing and doubling
+
+2026-12-15. Compared the C++ engines from v0.6.2 with the local preview at 48 kHz, in 64-sample blocks.
+All examples are synthetic. These measurements cover the engines in isolation. They do not establish
+how natural a particular guitar recording will sound in a mix.
+
+### Live Transpose
+
+Each two-second phrase has a known pitch curve. The test follows the fundamental every 5 ms through
+32 ms windows after compensating for reported latency. Each row gives the 95th percentile of absolute
+pitch error in cents, then spectral distance from the same phrase synthesized at the target tuning.
+Lower values indicate a closer match.
+
+| Note | Shift | Bend | Vibrato | Pitch error, old → new | Spectral distance, old → new |
+|---|---:|---:|---:|---:|---:|
+| D3 | −2 st | 100 cents | ±25 cents, 4 Hz | 56.63 → 2.74 | 0.833 → 0.481 dB |
+| A3 | −2 st | 0 | ±35 cents, 5 Hz | 201.70 → 2.01 | 1.023 → 0.544 dB |
+| E4 | −5 st | 200 cents | ±50 cents, 6 Hz | 57.39 → 2.90 | 1.367 → 0.678 dB |
+| A4 | −2 st | 200 cents | ±40 cents, 6 Hz | 34.58 → 0.88 | 1.261 → 0.359 dB |
+| E5 | +2 st | 300 cents | ±55 cents, 7 Hz | 13.51 → 1.76 | 1.368 → 0.310 dB |
+| B5 | −7 st | 100 cents | ±35 cents, 5 Hz | 24.86 → 2.18 | 1.069 → 0.227 dB |
+| **Mean of six rows** | | | | **64.78 → 2.08** | **1.153 → 0.433 dB** |
+
+In the existing 16 guitar scenarios the A3 vibrato spectral distance fell from 0.90 to 0.35 dB
+and from 4.33 to 2.82 dB after distortion. The other 15 scenarios matched the earlier scores at
+the precision printed by `compare.py`. Very low notes, overlapping strings and noisy signals may
+still fall outside the new cycle tracker's range.
+
+### Doubler
+
+The three parts from `reference/double_tests.py` pass through a simulated amp. Each ends with a 20 ms
+fade before silence. Picks are detector counts against the known number of attacks. Equal counts alone
+cannot verify every onset time. A separate test checks the timing of 16 plucks to within 64 samples.
+
+Similarity is the strongest absolute correlation between channels at 400–6000 Hz, allowing either
+channel to lead by up to 12 ms. A time-shifted copy scores close to 1. The figures average over
+4096-sample windows and seeds 1, 7 and 19 with two takes and default settings. Mono is the power
+of L+R relative to the sum of the individual channel powers. Balance is the absolute channel level
+difference. The biggest decrease in similarity was on muted rhythm. Some mono and balance readings
+moved farther from zero, particularly Live mono on the lead and Studio balance on the lead.
+
+| Mode and part | Expected | Picks, old → new | Similarity, old → new | Mono dB, old → new | Balance dB, old → new |
+|---|---:|---:|---:|---:|---:|
+| Live, muted rhythm | 24 | 24 → 24 | 0.683 → 0.628 | +0.65 → +0.86 | 0.92 → 0.06 |
+| Live, chords | 4 | 6 → 4 | 0.754 → 0.742 | +0.20 → −0.06 | 0.67 → 0.22 |
+| Live, lead | 12 | 1 → 12 | 0.833 → 0.818 | −0.22 → +0.48 | 0.68 → 0.45 |
+| Studio, muted rhythm | 24 | 25 → 24 | 0.701 → 0.622 | +0.27 → −0.04 | 0.07 → 0.05 |
+| Studio, chords | 4 | 5 → 4 | 0.785 → 0.736 | +0.33 → −0.15 | 0.50 → 0.54 |
+| Studio, lead | 12 | 14 → 12 | 0.868 → 0.838 | −0.03 → −0.08 | 0.20 → 0.38 |
+
+### Runtime and verification
+
+Median render time as a percentage of audio duration on this PC, three alternating runs per
+version at 48 kHz. Live Transpose at −2 st on amplified chords went from 9.17% to 9.57% and on
+a 330 Hz sine with vibrato from 3.30% to 0.69%. On chords Live Doubler went from 0.37% to 0.33%
+and Studio Doubler from 2.11% to 2.28%. Host load, sample rate and the input all affect the result.
+
+The Windows Release build passed 129 engine tests and 61 plugin tests. The VST3 passed pluginval
+at strictness 10. The optional Steinberg validator was unavailable. Ableton playback and listening
+tests with real guitar recordings remain unverified.
+
+Run the measurements after building the Release renderer. The first command also writes three WAVs.
+To measure an older engine, build the same render tool against that version's headers and library.
+
+```
+python tools/eval/playing.py build/Release/tools/render/tp_render.exe build/quality/current
+python tools/eval/compare.py scen engines=CM
+```

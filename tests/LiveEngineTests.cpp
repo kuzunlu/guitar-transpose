@@ -161,6 +161,59 @@ TEST_CASE("Live: a held chord does not warble (the varispeed alone does)")
     }
 }
 
+TEST_CASE("Live: bends and vibrato follow the moving pitch without dropping the fundamental")
+{
+    const double rate = GENERATE(44100.0, 48000.0, 96000.0);
+    for (double semitones : { -5.0, -2.0, 2.0 })
+    {
+        const double ratio = std::exp2(semitones / 12.0);
+        tp::LiveEngine engine;
+        engine.setRatio(ratio);
+        engine.prepare(rate, 37, 1);
+        Signal x(static_cast<size_t>(1.6 * rate));
+        std::vector<double> phase(x.size());
+        double angle = 0;
+        for (size_t i = 0; i < x.size(); ++i)
+        {
+            const double t = i / rate;
+            const double bend = std::clamp(std::min(t - 0.2, 1.4 - t) / 0.3, 0.0, 1.0);
+            const double motion = 200 * bend + 40 * std::sin(2 * pi * 5.5 * t);
+            angle += 2 * pi * 330.0 * std::exp2(motion / 1200) / rate;
+            phase[i] = ratio * angle;
+            for (int h = 1; h <= 9; ++h)
+                x[i] += static_cast<float>(0.22 / h * std::sin(angle * h));
+        }
+        const auto y = processMono(engine, x, 37);
+        const auto latency = static_cast<size_t>(engine.latencySamples());
+        const auto win = static_cast<size_t>(0.032 * rate), step = static_cast<size_t>(0.005 * rate);
+        std::vector<double> errors;
+        double last = 0.0, weakest = 1.0;
+        // Mix down by the intended moving frequency. A perfect bend leaves a fixed phase.
+        const auto from = static_cast<size_t>(0.15 * rate);
+        for (size_t i = from; i + win + latency < y.size(); i += step)
+        {
+            double re = 0, im = 0;
+            for (size_t k = 0; k < win; ++k)
+            {
+                const double v = y[i + k + latency] * (1 - std::cos(2 * pi * k / win));
+                re += v * std::cos(phase[i + k]);
+                im -= v * std::sin(phase[i + k]);
+            }
+            weakest = std::min(weakest, 2 * std::hypot(re, im) / win);
+            const double now = std::atan2(im, re);
+            const double expected = phase[i + win / 2] - phase[i + win / 2 - step];
+            if (i != from)
+                errors.push_back(std::abs(1200 * std::log2(1 + std::remainder(now - last, 2 * pi) / expected)));
+            last = now;
+        }
+        std::sort(errors.begin(), errors.end());
+        const double p95 = errors[errors.size() * 95 / 100];
+        CAPTURE(rate, semitones, p95, weakest);
+        CHECK(p95 < 8.0);
+        CHECK(weakest > 0.17);
+    }
+}
+
 TEST_CASE("Live: the same output for every host block size")
 {
     const auto in = note(110.0, static_cast<int>(fs), fs);

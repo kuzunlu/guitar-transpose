@@ -331,7 +331,7 @@ void DelayFilterView::paint (juce::Graphics& g)
     const auto p = delay.currentParams (delay.lastBpm.load());
     const double fs = delay.viewSampleRate.load();
 
-    g.setFont (juce::FontOptions (11.0f));
+    g.setFont (juce::FontOptions (14.0f));
     for (double f : { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 })
     {
         const float x = xOf (f);

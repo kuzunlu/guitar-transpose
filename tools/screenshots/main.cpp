@@ -170,6 +170,10 @@ int main (int argc, char* argv[])
     proc.setPlayConfigDetails (2, 2, 48000.0, 256);
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+    // All displays, including the opening Doubler and its meters, require a visible peer.
+    editor->setTopLeftPosition (-4000, -4000);
+    editor->addToDesktop (juce::ComponentPeer::windowIsTemporary);
+    editor->setVisible (true);
 
     set (proc, "doubler", 1.0f);
     set (proc, "takes", 0.0f);
@@ -275,10 +279,7 @@ int main (int argc, char* argv[])
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("studio-render.png"));
 
-    // the Compressor tab. The editor goes on the desktop (off screen), so its live views run.
-    editor->setTopLeftPosition (-4000, -4000);
-    editor->addToDesktop (juce::ComponentPeer::windowIsTemporary);
-    editor->setVisible (true);
+    // the Compressor tab
     set (proc, "transpose", 0.0f);
     set (proc, "delayOn", 0.0f);
     set (proc, "reverbOn", 0.0f);

@@ -354,7 +354,7 @@ void DelayEchoView::paint (juce::Graphics& g)
     }
     const auto r = plot();
     const auto p = delay.currentParams (delay.lastBpm.load());
-    g.setFont (juce::FontOptions (11.0f));
+    g.setFont (juce::FontOptions (14.0f));
 
     // output meters on the right
     for (int c = 0; c < 2; ++c)

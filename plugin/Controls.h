@@ -90,6 +90,20 @@ public:
     // After the attachment is made (it sets its own text functions).
     void setParameter (juce::RangedAudioParameter& p)
     {
+        const auto unit = p.getLabel();
+        if (unit.isNotEmpty())
+        {
+            textFromValueFunction = [&p, unit] (double value)
+            {
+                auto s = p.getText (p.convertTo0to1 ((float) value), 0);
+                if (s.containsChar ('.') && s.containsOnly ("-+0123456789."))
+                    s = s.trimCharactersAtEnd ("0").trimCharactersAtEnd (".");
+                if (unit == "cents" && (s == "1" || s == "-1"))
+                    return s + " cent";
+                return s + (unit == "%" || unit == "x" ? unit : " " + unit);
+            };
+            updateText();
+        }
         valueFromTextFunction = [&p] (const juce::String& text) { return (double) parseValue (text, p); };
         setDoubleClickReturnValue (true, p.convertFrom0to1 (p.getDefaultValue()), juce::ModifierKeys::ctrlModifier);
         setSliderSnapsToMousePosition (false);

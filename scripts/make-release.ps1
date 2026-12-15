@@ -61,7 +61,15 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 
 **Doubler:** put the plugin on a **stereo** track, after your amp sim, and tick **Doubler**. Takes = 2 gives a double (original left, a new take right). Every take plays each note a little early or late, a little sharp or flat, louder or softer, like a player recording the part again. The original moves too, so no take is always first. **New takes** rolls a new set. Hover over any control for help.
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
-- **Mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
+- **Doubler mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
+
+**New in 0.6.3:** Transpose follows bends and vibrato, and a more natural Doubler.
+- **Transpose bends and vibrato:** on a single clear note, Transpose now follows the moving pitch closely, so bends and vibrato stay in tune. Chords work as before. Best with Mix 100 % on a clean guitar signal, before the amp sim.
+- **Doubler:** a held note keeps its timing (before, the copy could drift in the middle of a note). Each new pick gives the copy a slightly different attack and tone, like a new pluck. The copy can start a little out of tune and then settles, like a real string. Picks are found better on compressed and distorted leads, and a held chord gives fewer false picks. Projects saved before keep their settings, but the Doubler sounds a little different.
+- **Doubler mode** (Live or Studio) moved from the Transpose controls to the Doubler controls, because it only changes the Doubler.
+- Knob values now show their units, for example "8 ms", "5 cents" or "50%".
+- Delay: bigger, brighter text, and the Modulation source list scrolls, so every source (even the last XY pad) can be reached.
+- Fixed: the meters and views could stay still when the plugin window first opened, until you changed tabs.
 
 **New in 0.6.2:** easier to use with a touchpad.
 - **Knobs everywhere:** every slider is now a knob, laid out in rows with the name above and the value below. Clear ticks mark the range, a yellow tick marks the starting value, and a glowing green pointer shows the value. **Double-tap** a knob (or Ctrl+click it) to go back to its starting value.

@@ -1,11 +1,13 @@
 # Guitar Transpose Plugin — Master Plan
 
-Date: 2026-11-12
-Status: the algorithm is proven in a Python reference (`reference/`). No C++ and no plugin exist yet.
-**Read section 0A first. It changes parts of the original plan.**
+Originally written 2026-11-12. Status updated 2026-12-14.
 
-This file is the single source of truth for the project.
-It is written so that a coding model can pick up any milestone and build it.
+Guitar Tools now builds as a Windows VST3 and standalone app. The seven effects are implemented in C++.
+The work since v0.6.2 covers the editor, live bend and vibrato tracking, and the Doubler's pick response.
+See the [README](README.md) for builds, the [manual](docs/MANUAL.md) for controls, and
+[decisions](docs/DECISIONS.md) and [results](docs/RESULTS.md) for implementation changes and measurements.
+
+The early milestones below describe the original design. **Read section 0A first** for revisions to that plan.
 
 ---
 

@@ -51,7 +51,8 @@ with more room, and gives tips on what to use when.
 = on. A section that is off and has faded out uses **no CPU** and adds
 **no delay**. Switching on or off fades softly over 20 ms, so it never clicks.
 
-**Changing a value.** Every control is a knob with its name above and its value below. The white ticks around it
+**Changing a value.** Each knob shows its name above and its value below, including units such as st (semitones),
+cents, Hz, ms, dB and %. The white ticks around it
 mark the range (the long ones: the start, the middle and the end). The **yellow tick** marks its starting value. The
 glowing green line points at the value now.
 - Drag a knob: **right or up** = more, **left or down** = less. You can start anywhere on the knob; clicking does
@@ -363,27 +364,33 @@ guitar. (Beta.)
 | **Output** | The volume after the section. |
 | **Tone match / Pickup / Resonance / Learn** | A shifter moves your pickup's tone peak down with the notes, which sounds dull and woolly. Tone match puts it back. Click **Learn** and play for about 20 seconds (single notes and chords all over the neck, with the pickup you use): it sets Pickup and Resonance for your guitar once. |
 
-It is 2 ms late for down-shifts and 7 ms for up-shifts. At 0 semitones, or switched off, it adds no delay.
+For bends and vibrato, try **Mix 100%** on a clean guitar signal before the amp sim. When the engine hears a clear
+repeating note, it follows each cycle as the pitch moves. It switches back to tracking several pitches for chords.
+Overlapping strings, very low notes and heavy distortion can make the bend harder to follow.
+
+The live shift adds 2 ms down and 7 ms up. With both Transpose and Fine at zero, or with the section off, it adds no delay.
 For the best quality on a recorded part, use [Studio render](#11-studio-render).
 
 ---
 
 ## 7. Doubler
 
-Turns one take into a real-sounding double (or quad) track. It is not a widener or a delayed copy: every take plays
-each note a little early or late, a little sharp or flat, louder or softer and brighter or darker, like a player
-recording the part again. The original is take 1 and moves too, so no take is always first.
+Simulates several performances from one recording. A detected pick sets the timing of each take, including the
+original. Each copy gets a slightly different attack, tone, level and tuning. Sustained notes keep their timing
+until the next pick, apart from the small movement caused by fine tuning.
 
 1. Switch on **Doubler** (the power button). **Takes = 2** (double) is the main feature. 4 (quad) is beta and can sound a bit phasey.
 2. Click **New takes** until you like it. The same setting always sounds the same, and it is saved with the project.
+3. For a tight double, try **Timing 8 ms**, **Pitch 4–6 cents**, **Wander 0–1 cent** and **Decorrelation 100%**.
+   If you hear a second attack, reduce Timing. If long notes sound like chorus, reduce Wander first, then Pitch.
 
 | Control | What it does |
 |---|---|
-| **Mode** | **Live**: for playing (0.25 ms of delay). **Studio**: for recorded tracks: it listens ahead (about 0.7 s of delay, which Ableton makes up for on playback), finds every pick, lets takes come early as well as late, and gives the copies new overtone detail. |
+| **Doubler mode** | Use **Live** while playing (12 samples, 0.25 ms at 48 kHz). **Studio** listens ahead for picks and allows early and late takes. Ableton compensates for its roughly 0.7 s delay on playback. This menu only affects the Doubler. |
 | **Timing / Jitter / Drift** | How late a take may land (tight players 3-8 ms, loose 15-25 ms), how much that changes from note to note, and how fast the player rushes or drags over several notes. |
-| **Pitch / Pitch jitter / Wander** | How far out of tune a copy may be on a note (real takes 3-10 cents), how much that changes, and slow movement inside a long note. |
+| **Pitch / Pitch jitter / Wander** | How far a copy may start sharp or flat, how much that changes per note, and slow movement on held notes. The initial pitch difference settles towards 30% of its starting value. |
 | **Level / Tone** | How much louder or softer, brighter or darker a copy may play each note. |
-| **Decorrelation** | Gives the copies their own fine detail, so two takes on one side do not cancel like a flanger. Keep it high for 4 takes. |
+| **Decorrelation** | Varies the balance and phase of each copy's overtones at the pick. Studio also lets individual overtones drift. Keep it high for 4 takes. |
 | **Width** | 100 % = takes panned hard left and right. 0 % = all in the middle. |
 | **Copies level** | The copies' volume against the original. |
 
@@ -710,7 +717,7 @@ stay behind it, or roll off the highs.
 Modulation makes controls move by themselves: a filter that sweeps, a delay time that wobbles, echoes that swell
 when you play hard. It has two parts: **sources** (what moves) and **slots** (what they move, and how much).
 
-1. Click **+** and choose a source.
+1. Click **+** and choose a source. Scroll the list on the left to reach all 16 sources.
 2. **Drag the source's dot onto any control** of the Delay or the Reverb. That makes a slot.
 3. Set the slot's **Amount** (-100 ... 100 % of the control's range). A modulated control shows a dot by its name;
    click the name to see its slots, right-click it to add or remove modulation.
@@ -769,7 +776,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 1. **The header row**: on/off, Style, Freeze, Auto Gate, Trails, Presets, Piano, EQ, View.
 2. **The view**: how long the reverb rings at each pitch, the Decay Rate EQ, and the live spectrum.
 3. **The EQ button**: shows the reverb's EQ in place of the view.
-4. **The controls**, in four columns: the room (Space, Decay, Predelay), the sound (Character ... Width), mix and
+4. **The controls** are arranged in rows. They cover the room (Space, Decay, Predelay), the sound (Character ... Width), mix and
    dynamics (Mix, Ducking, Gate), and levels.
 
 ### How a reverb works
@@ -819,7 +826,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 
 ### The controls
 
-**The room (first column)**
+**The room**
 
 | Control | What it does |
 |---|---|
@@ -828,7 +835,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 | **Predelay** | The gap before the reverb starts, 0-500 ms. 10-40 ms keeps the attack of your notes clear. |
 | **Pre sync / Pre offset** | Locks the predelay to the song tempo (1/4 ... 1/32). The offset stretches it: 150 % = dotted, 67 % = triplet. |
 
-**The sound (second column)**
+**The sound**
 
 | Control | What it does |
 |---|---|
@@ -838,7 +845,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 | **Brightness** | How fast the highs die out. Low: dark and warm, the reverb stays behind your playing. High: bright and open. |
 | **Width** | 0 %: mono. 50 %: both sides hear both inputs. 100 %: left and right stay apart. Above 100 %: extra wide. |
 
-**Mix and dynamics (third column)**
+**Mix and dynamics**
 
 | Control | What it does |
 |---|---|
@@ -847,7 +854,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 | **Gate hold / Gate sync** | How long the Auto Gate stays open after you stop playing, in ms or locked to the tempo. |
 | **Shimmer / Shim. pitch** | Shimmer style only: how much of the tail is pitched and fed back in (so it climbs higher and higher), and by how much: +12 = an octave, +7 = a fifth, -12 = an octave down. |
 
-**Levels (fourth column)**
+**Levels**
 
 | Control | What it does |
 |---|---|

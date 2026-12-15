@@ -97,6 +97,9 @@ struct LiveEngine::Impl
     // idle: decided at the end of each step for the next one
     double aEnv = 0.0, env = 0.0, tonEnv = 0.0, hopRes = 0.0, hopTon = 0.0;
     bool idle = false;
+    bool pendingOnset = false;
+    double period = 0.0;   // single-string period in samples, zero when the waveform does not repeat
+    int missingPeriod = 0, singleHops = 0;
 
     // predictive engine
     int N = 8192, pad = 1, NF = 8192, K = 4097, fall = 2048, minBin = 6;
@@ -226,6 +229,9 @@ struct LiveEngine::Impl
         hold = 0;
         env = tonEnv = hopRes = hopTon = 0.0;
         idle = false;
+        pendingOnset = false;
+        period = 0.0;
+        missingPeriod = singleHops = 0;
         if (kind == Kind::Predictive)
         {
             std::fill(input.begin(), input.end(), 0.0f);
@@ -323,7 +329,22 @@ struct LiveEngine::Impl
                 hopRes += xm * xm;
 
             if (fired || hopPos == 0 || vs.untilCheck <= 0)
-                vs.checkpoint(s, fired, idle, H - hopPos);
+            {
+                // Replacing a reader during a splice drops its contribution in one sample.
+                // Finish the crossfade first, then reset the delay for the new attack.
+                pendingOnset |= fired;
+                if (pendingOnset)
+                    period = 0.0;
+                if (period > 0.0)
+                    followPeriod();
+                else
+                {
+                    const bool align = pendingOnset && (!predictive || vs.fadeLeft == 0);
+                    vs.checkpoint(s, align, idle, H - hopPos);
+                    if (align)
+                        pendingOnset = false;
+                }
+            }
             for (int ch = 0; ch < channels; ++ch)
                 out[ch][i] = (predictive ? ton[std::min(ch, 7)] : 0.0f) + vs.output(channels > 1 ? ch : 0, s);
             vs.advance();
@@ -379,7 +400,107 @@ struct LiveEngine::Impl
         hopRes = hopTon = 0.0;
         idle = env < 1e-3 * tonEnv || env < 1e-8;
 
+        const float* x = input.data() + ((e + 1) & inputMask);
+        trackPeriod(x + N);
+        // Once the old chord prediction has faded below -75 dB we can omit the FFT.
+        // Discard stale tracks so a following chord starts from fresh measurements.
+        if (period == 0.0)
+            singleHops = 0;
+        else if (singleHops >= 12)
+        {
+            if (singleHops == 12)
+            {
+                tracks.clear();
+                std::fill(prev.begin(), prev.end(), std::complex<float> {});
+                vs.dmaxEff = vs.dMaxS;
+            }
+            if (singleHops < 12 + histLen)
+            {
+                auto& row = hist[static_cast<size_t>(singleHops++ - 12)];
+                std::fill(row.begin(), row.end(), 0.0f);
+            }
+            return;
+        }
+        else
+            ++singleHops;
         measure(e);
+    }
+
+    // A long FFT describes the *previous* pitch during a bend. For a single string the waveform
+    // itself is a much quicker guide. Compare the last 14 ms to nearby cycles, with a coarse
+    // search then a full-rate, fractional-sample refinement. Reject ambiguous/non-periodic audio.
+    void trackPeriod(const float* end)
+    {
+        const int stride = std::max(1, static_cast<int>(fs / 12000.0));
+        const int length = std::min(N / 2, static_cast<int>(0.014 * fs));
+        auto match = [end](int delay, int windowSize, int step)
+        {
+            double xy = 0, power = 0;
+            for (int k = 1; k <= windowSize; k += step)
+            {
+                const double x = end[-k], y = end[-k - delay];
+                xy += x * y;
+                power += x * x + y * y;
+            }
+            return 2.0 * xy / (power + 1e-8 * (windowSize / step));
+        };
+        int candidate = 0;
+        double best = 0.0;
+        for (int d = std::max(4, static_cast<int>(fs / 1700)); d < std::min(N / 3, static_cast<int>(fs / 105)); d += stride)
+        {
+            const double c = match(d, length, stride);
+            if (c > best && (d <= candidate + stride || c > best + 0.015))
+            {
+                candidate = d;
+                best = c;
+            }
+        }
+        if (best > (period > 0.0 ? 0.85 : 0.91))
+        {
+            const int len = std::max(candidate, static_cast<int>(0.004 * fs));
+            int centre = candidate;
+            best = 0.0;
+            for (int j = candidate - 2 * stride; j <= candidate + 2 * stride; ++j)
+            {
+                const double c = match(j, len, 1);
+                if (c > best)
+                {
+                    centre = j;
+                    best = c;
+                }
+            }
+            const double a = match(centre - 1, len, 1), b = match(centre + 1, len, 1);
+            if (best > 0.87 && best >= a && best >= b && 2 * best - a - b > 1e-9)
+            {
+                period = centre + 0.5 * (b - a) / (2 * best - a - b);
+                missingPeriod = 0;
+                return;
+            }
+        }
+        if (period > 0 && ++missingPeriod > 5)
+            period = 0.0;
+    }
+
+    // Skip or repeat one cycle instead of switching between widely separated parts of a bend.
+    // Leave enough history for both sinc readers through the entire crossfade.
+    void followPeriod()
+    {
+        if (vs.fadeLeft > 0)
+        {
+            vs.untilCheck = vs.fadeLeft;
+            return;
+        }
+        const double step = 1.0 - vs.r;
+        const int fadeSamples = std::max(1, std::min(vs.spliceFadeS, static_cast<int>(0.8 * period)));
+        const double lo = std::max(vs.lowest() + 1.0, vs.rest - period * 0.5);
+        const double distance = step > 0.0 ? lo + period - vs.d : vs.d - lo;
+        if (distance <= 0.0 && step != 0.0)
+        {
+            vs.jumpTo(vs.d - std::copysign(period, step), fadeSamples, false);
+            vs.untilCheck = vs.fadeLeft;
+        }
+        else
+            vs.untilCheck = step == 0.0 ? H : static_cast<int>(std::ceil(std::min<double>(H, distance / std::abs(step))));
     }
 
     // 2. measure the partials with everything heard so far, and predict them 2 steps ahead
@@ -563,7 +684,7 @@ struct LiveEngine::Impl
             const double vf = tmp[vh];
             const double rs = ht * ht / (ht * ht + vf * vf + 1e-30);
             const double sr = std::sin(0.5 * pi * std::clamp((rs - betaLo) / (betaHi - betaLo), 0.0, 1.0));
-            const double raw = sr * sr * steady;
+            const double raw = period > 0.0 ? 0.0 : sr * sr * steady;
             t.mk += (raw > t.mk ? aUp : aDn) * (raw - t.mk);
             if (jumped && t.mk < 0.5)
                 t.th = thNew;

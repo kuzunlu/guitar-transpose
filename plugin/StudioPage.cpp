@@ -132,7 +132,7 @@ void StudioPage::update()
     else if (! source.existsAsFile())
         text = "Drop a DI recording on this page, or choose a file.";
     else if (std::abs (st) < 1e-9)
-        text = "Set Transpose (and Fine) on the first tab: the shift is 0 now.";
+        text = "The shift is zero. Set Transpose or Fine on the Transpose & Doubler tab.";
     else
         text = "Ready: " + source.getFileName() + ", shift " + juce::String (st, 2) + " semitones"
                + (proc.state().getRawParameterValue ("toneMatch")->load() > 0.0f ? ", with Tone match." : ".");

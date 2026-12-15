@@ -35,7 +35,7 @@ struct DoublerParams
     float wanderCents = 1.0f;    // slow pitch movement inside a note
     float levelDb = 1.0f;        // level spread per note
     float tone = 0.3f;           // 0 ... 1, tone change per note (up to +-4 dB above 1.5 kHz)
-    float decorr = 1.0f;         // 0 ... 1. Live: velvet filter on the copies. Studio: overtone drift on the copies.
+    float decorr = 1.0f;         // 0 ... 1. Per-pick phase differences, plus overtone drift in Studio.
     float width = 1.0f;          // 0 ... 1
     float copiesDb = 0.0f;
     uint32_t seed = 1;
@@ -45,9 +45,9 @@ struct DoublerParams
 // The doubler: the C++ port of reference/tp_double.py (Live) and reference/tp_double_studio.py (Studio).
 // Take 1 is the original with timing changes only; takes 2-4 are copies. Each take is a varispeed delay line
 // that draws a new timing, pitch, level and tone at every pick.
-//   Live:   picks are found as they come; between picks takes move with matched splices. 12 samples of latency.
+//   Live:   picks are found as they come. Held notes keep their timing. 12 samples of latency.
 //   Studio: picks are found with look-ahead, each take's attack lands early or late around a grid 50 ms back,
-//           and the copies get overtone drift instead of the velvet filter. About 0.7 s of latency.
+//           and the copies also get overtone drift. About 0.7 s of latency.
 // Mono or stereo in, always stereo out.
 class DoublerEngine
 {
@@ -88,11 +88,10 @@ private:
     };
 
     static constexpr int maxNotes = 16;
-    static constexpr int velvetPulses = 30;
 
     struct Take
     {
-        detail::Rng rng, colourRng;
+        detail::Rng rng, colourRng, wanderRng;
         struct Roll
         {
             double slow = 0.0;
@@ -102,7 +101,9 @@ private:
         float peak = 0.0f;
         int fadeLeft = 0, fadeLen = 1;
         bool fadeEq = true;
-        int64_t nextMoment = 0;
+        double settledCents = 0.0;
+        double wanderTarget = 0.0;
+        int wanderLeft = 0;
         double planned = 0.0;     // Studio: the timing of the next note, drawn ahead
         int64_t nextPick = 0;     // Studio: number of the next pick in the pick list
 
@@ -111,31 +112,21 @@ private:
         int noteHead = 0, noteCount = 0;
         double noteLevel = 1.0, noteTone = 1.0;
         double level = 0.0, tone = 0.0, toneLo = 0.0;
-
-        // velvet filter: the high part goes through sparse taps
-        std::array<int, velvetPulses> velvetPos {};
-        std::array<float, velvetPulses> velvetPulse {};   // +-1 with its fade, before the decorr amount
-        std::array<float, velvetPulses> velvetGain {};
-        int velvetTaps = 0;
-        std::vector<float> velvetHistory;
-        int velvetWrite = 0;
-        double decorrLo1 = 0.0, decorrLo2 = 0.0;
+        double attackTone = 0.0;
     };
 
     struct Studio;   // pick finder, pick list and overtone drift (DoublerStudio.h)
 
     void startTakes();
     void startTake(int index, uint64_t seed, uint64_t colourSeed);
-    void updateVelvet(Take& take) const;
     bool detectPick(const float* mid, int n);
     void processTake(int index, const float* ring, int64_t now, int n, bool onset, float* y, double* delays);
     void studioNote(Take& take, bool original, const float* ring, int64_t now, int n);
     void colour(int index, float* y, const double* delays, int64_t now, int n);
     void addNote(Take& take, int64_t pick);
     double drawDelay(Take& take);
-    int64_t drawMoment(Take& take, int64_t now);
+    void drawPitch(Take& take, bool original);
     void newNote(Take& take, bool original, int64_t now);
-    void newMoment(Take& take, bool original, const float* ring, int64_t now);
     bool spliceToward(Take& take, const float* ring, int64_t now, double reach, int minJump);
     void jumpTo(Take& take, double target, int fade, bool eq);
     float read(const float* ring, double pos) const;
@@ -144,7 +135,6 @@ private:
 
     DoublerParams params;
     bool newTakesPending = true;
-    bool velvetPending = false;
     double fs = 48000.0;
     int numIn = 0;
 
@@ -162,6 +152,7 @@ private:
 
     // Live pick detector
     double pickLo1 = 0.0, pickLo2 = 0.0, pickFast = 0.0, pickSlow = 0.0;
+    double previous = 0.0, slope = 0.0, edgeFast = 0.0, edgeSlow = 0.0;
     int pickHold = 0;
     int64_t picks = 0;
 

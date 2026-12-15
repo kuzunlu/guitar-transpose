@@ -29,7 +29,8 @@ private:
     TransposeProcessor& proc;
 };
 
-class MainView final : public juce::Component, public juce::FileDragAndDropTarget, private juce::ChangeListener
+class MainView final : public juce::Component, public juce::FileDragAndDropTarget, private juce::ChangeListener,
+                       private juce::ComponentMovementWatcher
 {
 public:
     static constexpr int width = 1080, height = 740;
@@ -63,6 +64,9 @@ private:
     void newTakes();
     void showTab (int tab);
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void componentVisibilityChanged() override;
+    void componentMovedOrResized (bool, bool) override {}
+    void componentPeerChanged() override {}
 
     TransposeProcessor& proc;
     gt::theme::LookAndFeel lnf;

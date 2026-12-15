@@ -19,7 +19,7 @@ namespace
 constexpr double pi = 3.14159265358979323846;
 
 constexpr double pickHz = 1500.0;
-constexpr double pickDelta = 2.5;     // a pick stands this far above the running median of the onset curve
+constexpr double pickDelta = 3.5;     // a pick stands this far above the running median of the onset curve
 constexpr double pickWinMs = 25.0;    // and is the highest within this distance
 constexpr double pickMedMs = 300.0;
 
@@ -149,7 +149,10 @@ void PickFinder::frame(int64_t i, int64_t* picks, int maxPicks, int& found)
         return;
     const double medRise = median(rise, std::max<int64_t>(0, j - kmed), i);
     const double medFlux = median(flux, std::max<int64_t>(0, j - kmed), i);
-    at(odf, j) = at(rise, j) / (medRise + 1e-12) + at(flux, j) / (medFlux + 1e-12);
+    // At a gap or a fade the medians can be zero. Keep small fluctuations in a tail
+    // from outweighing real attacks. An FFT can also still see a note that just stopped.
+    at(odf, j) = at(le, j) <= -99.0 || at(le, j + 1) <= -99.0 ? 0.0
+        : at(rise, j) / std::max(4.0, medRise) + at(flux, j) / std::max(5.0, medFlux);
 
     // a pick: the highest within ±peakWin and above the running median of the sum (another kmed frames late)
     const int64_t m = j - kmed;

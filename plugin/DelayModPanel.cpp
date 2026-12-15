@@ -41,7 +41,7 @@ public:
     {
         auto& c = add (name, tip, 1);
         c.knob = std::make_unique<FineSlider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
-        c.knob->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 62, 14);
+        c.knob->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 68, 18);
         c.knob->setTooltip (tip);
         c.sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, *c.knob);
         c.knob->setParameter (*state.getParameter (id));
@@ -88,14 +88,14 @@ public:
                 c->toggle->setBounds (r.withSizeKeepingCentre (r.getWidth(), 24));
                 continue;
             }
-            c->label.setBounds (r.removeFromTop (13));
+            c->label.setBounds (r.removeFromTop (16));
             if (c->knob != nullptr)
                 c->knob->setBounds (r);
             else
                 c->combo->setBounds (r.withSizeKeepingCentre (r.getWidth(), 22));
         }
     }
-    int perRow = 4, rows = 3, cellWidth = 64, cellHeight = 60;
+    int perRow = 4, rows = 3, cellWidth = 72, cellHeight = 70;
 
 private:
     struct Cell
@@ -115,8 +115,8 @@ private:
         c.span = span;
         c.label.setText (name, juce::dontSendNotification);
         c.label.setJustificationType (juce::Justification::centred);
-        c.label.setFont (juce::FontOptions (11.0f));
-        c.label.setColour (juce::Label::textColourId, theme::textDim);
+        c.label.setFont (juce::FontOptions (14.0f));
+        c.label.setColour (juce::Label::textColourId, theme::text);
         c.label.setTooltip (tip);
         addAndMakeVisible (c.label);
         return c;
@@ -159,7 +159,7 @@ public:
             }
         }
         g.setColour (theme::text);
-        g.setFont (juce::FontOptions (12.5f));
+        g.setFont (juce::FontOptions (14.5f));
         auto name = delay.sourceName (source);
         if (xy)
             name = name.upToLastOccurrenceOf (" ", false, false);
@@ -195,6 +195,7 @@ public:
     }
 
     bool selected = false;
+    int sourceId() const { return source; }
 
 private:
     int handles() const { return xy && ! slider ? 2 : 1; }
@@ -1045,7 +1046,7 @@ juce::String delayui::targetIdFromMenu (DelaySection& delay, int itemId)
 DelayModPanel::DelayModPanel (TransposeProcessor& p) : proc (p), delay (p.delaySection())
 {
     title.setText ("Modulation", juce::dontSendNotification);
-    title.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    title.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     title.setColour (juce::Label::textColourId, theme::text);
     addAndMakeVisible (title);
     addButton.setTooltip ("Add a modulation source");
@@ -1053,8 +1054,13 @@ DelayModPanel::DelayModPanel (TransposeProcessor& p) : proc (p), delay (p.delayS
     addAndMakeVisible (addButton);
     xyOnlyButton.setClickingTogglesState (true);
     xyOnlyButton.setTooltip ("XY only\nHides every source except the XY pads and sliders.");
-    xyOnlyButton.onClick = [this] { xyOnly = xyOnlyButton.getToggleState(); rebuildSources(); resized(); };
+    xyOnlyButton.onClick = [this] { xyOnly = xyOnlyButton.getToggleState(); refresh(); };
     addAndMakeVisible (xyOnlyButton);
+    sourceView.setName ("Modulation sources");
+    sourceView.setViewedComponent (&sourceList, false);
+    sourceView.setScrollBarsShown (true, false);
+    sourceView.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::never);
+    addAndMakeVisible (sourceView);
     slotTitle.setColour (juce::Label::textColourId, theme::textDim);
     addAndMakeVisible (slotTitle);
     allSlots.setClickingTogglesState (true);
@@ -1112,9 +1118,10 @@ juce::String DelayModPanel::onId (int source) const
     }
 }
 
-int DelayModPanel::signature()
+unsigned int DelayModPanel::signature()
 {
-    int h = selected * 7 + (xyOnly ? 1 : 0) + (allSlots.getToggleState() ? 3 : 0);
+    // Selection updates the editor directly. Track only changes that require new rows.
+    unsigned int h = 0;
     for (int s = 1; s <= mod::outputs; ++s)
     {
         h = h * 31 + (getParam (proc.state(), onId (s)) > 0.5f ? 1 : 0);
@@ -1129,16 +1136,15 @@ int DelayModPanel::signature()
 
 void DelayModPanel::refresh()
 {
-    lastSignature = signature();
-    if (selected > 0 && getParam (proc.state(), onId (selected)) < 0.5f)
+    if (selected > 0 && (getParam (proc.state(), onId (selected)) < 0.5f || (xyOnly && kindOf (selected) != 4)))
         selected = 0;
     if (selected == 0)
         for (int s = 1; s <= mod::outputs && selected == 0; ++s)
             if (getParam (proc.state(), onId (s)) > 0.5f && (! xyOnly || kindOf (s) == 4))
                 selected = kindOf (s) == 4 ? 1 + mod::firstXy + 2 * ((s - 1 - mod::firstXy) / 2) : s;
+    lastSignature = signature();
     rebuildSources();
     rebuildEditor();
-    rebuildSlots();
     resized();
     repaint();
 }
@@ -1150,7 +1156,15 @@ void DelayModPanel::select (int source)
     if (source == selected)
         return;
     selected = source;
-    refresh();
+    // Keep the row under the mouse alive for the rest of its drag.
+    for (auto& c : sourceRows)
+    {
+        auto& row = static_cast<SourceRow&> (*c);
+        row.selected = row.sourceId() == source;
+    }
+    rebuildEditor();
+    resized();
+    repaint();
 }
 
 void DelayModPanel::timerCallback()
@@ -1237,7 +1251,7 @@ void DelayModPanel::rebuildSources()
                                                                      });
                                                 });
         row->selected = s == selected;
-        addAndMakeVisible (*row);
+        sourceList.addAndMakeVisible (*row);
         sourceRows.push_back (std::move (row));
     }
 }
@@ -1323,8 +1337,16 @@ void DelayModPanel::showAddMenu()
                             else if (safe->kindOf (source) == 4)
                                 setParam (safe->proc.state(), sid ("dlXy", (source - 1 - mod::firstXy) / 2, "Mode"), 0.0f);
                             setParam (safe->proc.state(), safe->onId (source), 1.0f);
+                            if (safe->kindOf (source) != 4)
+                            {
+                                safe->xyOnly = false;
+                                safe->xyOnlyButton.setToggleState (false, juce::dontSendNotification);
+                            }
                             safe->selected = source;
                             safe->refresh();
+                            for (auto& c : safe->sourceRows)
+                                if (static_cast<SourceRow&> (*c).selected)
+                                    safe->sourceView.setViewPosition (0, c->getY());
                         });
 }
 
@@ -1349,13 +1371,18 @@ void DelayModPanel::resized()
     auto r = getLocalBounds().reduced (8, 6);
     auto left = r.removeFromLeft (156);
     auto head = left.removeFromTop (24);
-    title.setBounds (head.removeFromLeft (80));
+    title.setBounds (head.removeFromLeft (78));
     addButton.setBounds (head.removeFromRight (26));
     head.removeFromRight (4);
     xyOnlyButton.setBounds (head.removeFromRight (48).reduced (0, 1));
     left.removeFromTop (4);
+    sourceView.setBounds (left);
+    constexpr int rowHeight = 30;
+    const int listHeight = rowHeight * (int) sourceRows.size();
+    sourceList.setSize (left.getWidth() - (listHeight > left.getHeight() ? sourceView.getScrollBarThickness() : 0), listHeight);
+    auto rows = sourceList.getLocalBounds();
     for (auto& row : sourceRows)
-        row->setBounds (left.removeFromTop (juce::jmin (26, juce::jmax (18, left.getHeight() / juce::jmax (1, (int) sourceRows.size())))));
+        row->setBounds (rows.removeFromTop (rowHeight));
 
     r.removeFromLeft (14);
     auto right = r.removeFromRight (326);

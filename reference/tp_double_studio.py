@@ -4,8 +4,7 @@ Live mode (tp_double.py) must decide at once. Studio mode may look ahead, and
 the plugin reports a large latency that Ableton removes on playback. Latency
 does not matter here, only quality. What the look-ahead buys:
 
-1. Every pick is found: the pick finder sees a whole stretch and keeps only
-   real peaks (find_picks).
+1. The pick finder looks ahead to find peaks in the onset curve (find_picks).
 2. Note-anchored timing: each take's attack lands exactly at its own time,
    early or late around the grid. The jump to the new timing ends just before
    the attack, so the attack itself is never crossfaded.
@@ -29,7 +28,7 @@ NEAR_MS = 2.0            # a jump may land this far from its exact timing if the
 NEAR_MATCH = 0.9         # ... and the match is at least this good; else it jumps to the exact timing
 PICK_HOP = 64
 PICK_HP = 1500.0
-PICK_DELTA = 2.5         # a pick stands this far above the running median of the onset curve
+PICK_DELTA = 3.5         # a pick stands this far above the running median of the onset curve
 PICK_WIN_MS = 25.0       # and is the highest within this distance
 PICK_MED_MS = 300.0
 DRIFT_HZ = 1.0           # each overtone of a copy drifts by about this detune
@@ -68,7 +67,9 @@ def find_picks(x, fs):
     def running_median(c):
         return np.array([np.median(c[max(0, i - kmed): i + kmed + 1]) for i in range(nfr)])
 
-    odf = rise / (running_median(rise) + 1e-12) + flux / (running_median(flux) + 1e-12)
+    # The medians fall to zero near silence. Avoid triggering on the end of a ringing note.
+    odf = rise / np.maximum(4.0, running_median(rise)) + flux / np.maximum(5.0, running_median(flux))
+    odf[(le <= -99.0) | (np.r_[le[1:], -100.0] <= -99.0)] = 0.0
     med = running_median(odf)
     k = int(PICK_WIN_MS * 1e-3 * fs / hop)
     return [i * hop for i in range(nfr)

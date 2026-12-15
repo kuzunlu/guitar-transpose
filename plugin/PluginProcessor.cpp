@@ -144,7 +144,7 @@ tp::DoublerParams TransposeProcessor::doublerParams() const
     p.width = widthParam->load() / 100.0f;
     p.copiesDb = copiesParam->load();
     p.seed = static_cast<uint32_t> (seedParam->load());
-    p.studio = static_cast<int> (modeParam->load()) == studio;   // one Mode switch for both sections
+    p.studio = static_cast<int> (modeParam->load()) == studio;   // Doubler only
     return p;
 }
 
@@ -364,6 +364,7 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (doublerOn && ! doublerRunning)
     {
         doubler.reset();
+        lastPickCount = 0;
         doublerRunning = true;
         doublerWarmup = doubler.latencySamples();
     }

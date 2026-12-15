@@ -16,7 +16,7 @@ struct RealFft;   // wraps the Signalsmith Linear FFT, so its header stays insid
 
 // find_picks, streaming. Two onset curves, each divided by its own running median and summed: the rise of the
 // level above 1.5 kHz in dB (the pick noise) and the spectral flux of the log spectrum (a new note). A pick is a
-// peak of the sum that is the highest within 25 ms and stands 2.5 above the running median (±300 ms).
+// peak of the sum that is the highest within 25 ms and stands 3.5 above the running median (±300 ms).
 // The medians look ahead, so a pick is known lagSamples() after it happened.
 class PickFinder
 {
