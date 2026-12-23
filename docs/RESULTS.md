@@ -417,3 +417,59 @@ To measure an older engine, build the same render tool against that version's he
 python tools/eval/playing.py build/Release/tools/render/tp_render.exe build/quality/current
 python tools/eval/compare.py scen engines=CM
 ```
+
+## 2026-12-23 — Fuzz, and cleaner older sections (0.7.0)
+
+All signals are made by code (sines, plucked-string models). No real guitar was used and nobody has listened yet. 48 kHz
+unless it says otherwise.
+
+### Fuzz
+
+| Check | Result |
+|---|---|
+| Warmth: 2nd harmonic / 1st, Warmth 50 %, formula says 0.30 | Velvet and Rasp 0.296 at normal levels, 0.284 at the quietest level tested. Wool a steady 0.22 |
+| Bloom: the same number while a note rings | 0.18 → 0.56 in 2 s |
+| Loudness at Fuzz 60 % | within about 0.5 dB of the input (Fuzz 0 %: about 3 to 4 dB quieter) |
+| Hiss at −66 dBFS | silent with the Gate at −60; −53 dBFS with the Gate off |
+| Worst folded-back tone at full Fuzz | Velvet −84, Wool −83, Rasp −68, Octave −76 dB |
+
+Mud: the sound that belongs to no string of an open E chord, compared with the whole sound. Lower is better.
+
+| Voice | Clarity 0 % | Clarity 100 % |
+|---|---:|---:|
+| Velvet | −16.0 dB | −21.1 dB |
+| Wool | −15.4 dB | −18.9 dB |
+| Rasp | −14.9 dB | −21.6 dB |
+
+CPU with two different sides: 7.8 % of one core at 48 kHz, 9.9 % at 96 kHz. An early version took about 4 to 5 % when both
+sides were the same, and up to 17 % at 192 kHz.
+
+### Envelope filter Drive
+
+A 3.5 kHz note at 24 dB of Drive: all the out-of-tune sound together went from −26 to −97 dB. The Tremolo's Bias type was
+already clean (−96 dB) and was not changed.
+
+### Knobs that click
+
+Each knob jumps from one end to the other while a 220 Hz tone plays. The number is the loudest 4th difference (sample-to-sample
+change, taken four times: it hears almost only the very top end, where a click lives) in the 0.1 s after the jump.
+
+| Knob | Before | After |
+|---|---:|---:|
+| Delay Drive | 0.64 | under the limit of the list |
+| Delay output saturation | 0.057 | 0.0024 |
+| Reverb Character | 0.084 | under the limit of the list |
+| Reverb Decay | 0.045 | 0.0011 |
+| Reverb Brightness, up | 0.019 | 0.0016 |
+| Reverb Brightness, down | 0.002 | 0.0053 (more than before, still small) |
+
+Left as it is: Reverb Space, about 0.01 at an extreme jump, and Thickness, 0.005. To run the check again (one section at a time with `-c`):
+
+```
+build\Release\tests\tp_plugin_tests.exe "[knobs]" -c rv
+```
+
+### Tests
+
+The Windows Release build passed 141 engine tests and 65 plugin tests, and the VST3 passed pluginval at strictness 10. Not
+checked: playback in Ableton, and listening with a real guitar.

@@ -750,7 +750,8 @@ struct DelayEngine::Impl
     double osDelay = 0.0;   // what the oversampled saturation adds to every pass, in samples
 
     // values the loop reads every sample
-    float loopK = 0.3f, outK = 0.3f;
+    Smooth loopK, outK;   // how hard the saturations are driven: they glide, or moving Drive clicks
+    Smooth outAmount;     // 0 ... 1: the output saturation fades in when it leaves 0 %
     float diffusionGain = 0.0f;
     double shiftRatio[2] { 1.0, 1.0 }, shiftDelay = 0.0;
     bool shiftLoop = false, shiftPost = false;
@@ -1028,8 +1029,9 @@ struct DelayEngine::Impl
         // tone and character
         const float drive = dbToGain(p.driveDb);
         // at 0 the stage is clean up to about +4 dB and never passes more than +6 dB: high feedback stays bounded
-        loopK = drive * (0.5f + 3.0f * std::clamp(p.loopSaturation, 0.0f, 1.0f));
-        outK = drive * (0.5f + 3.0f * std::clamp(p.outSaturation, 0.0f, 1.0f));
+        loopK.target = drive * (0.5f + 3.0f * std::clamp(p.loopSaturation, 0.0f, 1.0f));
+        outAmount.target = p.outSaturation > 0.0f ? 1.0f : 0.0f;
+        outK.target = drive * (0.5f + 3.0f * std::clamp(p.outSaturation, 0.0f, 1.0f));
         diffusionGain = 0.75f * std::clamp(p.diffusion, 0.0f, 1.0f);
         const double lofi = std::clamp(static_cast<double>(p.lofi), 0.0, 1.0);
         lofiHold = 1.0 + 15.0 * lofi * lofi;
@@ -1061,7 +1063,7 @@ struct DelayEngine::Impl
 
         if (first)
         {
-            for (auto* s : { &dryGain, &wetGain, &width, &balanceL, &balanceR, &frozen, &feed, &mainGain, &mainPan, &segGain[0], &segGain[1] })
+            for (auto* s : { &dryGain, &wetGain, &width, &balanceL, &balanceR, &frozen, &feed, &mainGain, &mainPan, &segGain[0], &segGain[1], &loopK, &outK, &outAmount })
                 s->snap();
             for (int c = 0; c < 2; ++c)
             {
@@ -1162,7 +1164,7 @@ struct DelayEngine::Impl
             x += hissLevel * pass.hiss;
         }
         // the loop's saturation comes after the feedback gain (see the writes); the input gets it here
-        return input ? saturate(pass.sat, x, loopK) : x;
+        return input ? saturate(pass.sat, x, loopK.value) : x;
     }
 
     float saturate(SatStage& s, float x, float k)
@@ -1234,7 +1236,7 @@ struct DelayEngine::Impl
         for (int i = 0; i < n; ++i)
         {
             // gains
-            for (auto* s : { &dryGain, &wetGain, &width, &balanceL, &balanceR, &frozen, &feed, &mainGain, &mainPan, &segGain[0], &segGain[1] })
+            for (auto* s : { &dryGain, &wetGain, &width, &balanceL, &balanceR, &frozen, &feed, &mainGain, &mainPan, &segGain[0], &segGain[1], &loopK, &outK, &outAmount })
                 s->step(c);
             for (int ch = 0; ch < 2; ++ch)
             {
@@ -1385,7 +1387,7 @@ struct DelayEngine::Impl
             {
                 if (f >= 0.999f)
                     return v;
-                const float s = saturate(g.pass.sat, v, loopK);
+                const float s = saturate(g.pass.sat, v, loopK.value);
                 return s + f * (v - s);
             };
             for (int ch = 0; ch < 2; ++ch)
@@ -1404,8 +1406,8 @@ struct DelayEngine::Impl
                     y = postDiffuser[ch].process(y, diffusionGain);
                 if (shiftPost)
                     y = postShifter[ch].process(y, shiftRatio[ch]);
-                if (p.outSaturation > 0.0f)
-                    y = saturate(outSat[ch], y, outK);
+                if (outAmount.value > 1.0e-4f)
+                    y += outAmount.value * (saturate(outSat[ch], y, outK.value) - y);
                 wet[ch] = y;
             }
             if (midSide)

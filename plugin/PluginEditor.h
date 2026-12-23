@@ -7,6 +7,7 @@
 #include "DelayPage.h"
 #include "DoublerView.h"
 #include "EnvelopeFilterPage.h"
+#include "FuzzPage.h"
 #include "PluginProcessor.h"
 #include "ReverbPage.h"
 #include "StudioPage.h"
@@ -15,8 +16,8 @@
 #include "TremoloPage.h"
 
 // The plugin's window at its normal size (1080 x 740). Tabs, in the order the sound goes through the sections.
-// Tab 1: Compressor. Tab 2: Envelope Filter. Tab 3: Transpose and Doubler, with the doubler's picture. Tab 4: Tremolo.
-// Tab 5: Delay. Tab 6: Reverb. Tab 7: Studio render. The window opens on Transpose and Doubler.
+// Tab 1: Compressor. Tab 2: Envelope Filter. Tab 3: Transpose and Doubler, with the doubler's picture. Tab 4: Fuzz
+// (its sound goes between Transpose and Doubler). Tab 5: Tremolo. Tab 6: Delay. Tab 7: Reverb. Tab 8: Studio render. The window opens on Transpose and Doubler.
 // Learn (Tone match): listens to about 20 s of playing, sets Pickup and Resonance once, then stops listening.
 class LearnButton final : public juce::TextButton, private juce::Timer
 {
@@ -34,8 +35,8 @@ class MainView final : public juce::Component, public juce::FileDragAndDropTarge
 {
 public:
     static constexpr int width = 1080, height = 740;
-    static constexpr int tabCompressor = 0, tabFilter = 1, tabTranspose = 2, tabTremolo = 3, tabDelay = 4, tabReverb = 5,
-                         tabStudio = 6;
+    static constexpr int tabCompressor = 0, tabFilter = 1, tabTranspose = 2, tabFuzz = 3, tabTremolo = 4, tabDelay = 5,
+                         tabReverb = 6, tabStudio = 7;
 
     explicit MainView (TransposeProcessor& p);
     ~MainView() override;
@@ -92,6 +93,7 @@ private:
     juce::TabbedButtonBar tabs { juce::TabbedButtonBar::TabsAtTop };
     CompressorPage compressorPage;
     EnvelopeFilterPage filterPage;
+    FuzzPage fuzzPage;
     TremoloPage tremoloPage;
     ReverbPage reverbPage;
     DelayPage delayPage;

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <memory>
 
 namespace tp
 {
@@ -50,6 +51,11 @@ public:
         bool playing = false;
     };
 
+    EnvelopeFilterEngine();
+    ~EnvelopeFilterEngine();
+    EnvelopeFilterEngine(EnvelopeFilterEngine&&) noexcept;
+    EnvelopeFilterEngine& operator=(EnvelopeFilterEngine&&) noexcept;
+
     void prepare(double sampleRate, int channels);
     void reset();
     void setParams(const EnvelopeFilterParams& p) { params = p; }
@@ -84,6 +90,8 @@ private:
     bool first = true;
     std::array<double, 2> logFreq {};
     std::array<std::array<Svf, 2>, 2> svf {};   // [channel][stage]
+    struct DriveStage;                          // Drive's clipping, at 4 times the sample rate
+    std::unique_ptr<DriveStage> driveStage;
 };
 
 } // namespace tp

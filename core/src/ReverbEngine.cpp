@@ -212,10 +212,14 @@ struct ReverbEngine::Impl
     std::array<Delay, 2> predelay;   // also feeds the early reflections
 
     std::array<std::array<double, bands>, bands> inverse {};   // graphic EQ: band gains from target dB at the centres
-    std::array<double, bands> decayTarget {};                   // T60 per band, seconds
+    std::array<double, bands> decayTarget {}, decayNow {};      // T60 per band, seconds; what the loops use glides to the target
+    double toneTarget = 0.0, toneNow = 0.0;                     // Brightness: the shelf on the wet output, dB
+    int glideWait = 0;                                          // samples until these two move their next step
 
     double inputGain = 1.0;   // fades to 0 while frozen
-    double modDepth = 0.0, lateGain = 0.0, earlyGain = 0.0, earlyCoef = 0.0, bandCoef = 1.0;
+    double modDepth = 0.0, lateGain = 0.0, earlyGain = 0.0;            // they glide to their targets: a step clicks
+    double modTarget = 0.0, lateTarget = 0.0, earlyTarget = 0.0;
+    double earlyCoef = 0.0, bandCoef = 1.0;
     double diffusion = 0.5, loopDiffusion = 0.0;
     std::array<detail::Biquad, 2> tone;   // brightness on the wet output
     int stretch = 5, stagePos = 0;        // Spring: delay of each allpass, and where the chains are now
@@ -228,6 +232,7 @@ struct ReverbEngine::Impl
     void prepare(double sampleRate);
     void update();
     void updateLoops();
+    bool glideFilters(double part);
     void loopEq(std::array<detail::Biquad, bands>& eq, double length);
     void loopEq(std::array<detail::Biquad, bands>& eq, const std::array<double, bands>& length,
                 const std::array<double, bands>& lossDb);
@@ -330,6 +335,10 @@ void ReverbEngine::Impl::prepare(double sampleRate)
     outputEq.prepare(fs);
     prepared = true;
     update();
+    modDepth = modTarget;
+    lateGain = lateTarget;
+    earlyGain = earlyTarget;
+    glideFilters(1.0);
     for (auto& tank : tanks)   // start at the target lengths, no glide
     {
         for (auto& line : tank.lines)
@@ -506,13 +515,13 @@ void ReverbEngine::Impl::update()
                               : style == ReverbParams::chamber       ? 1.2
                               : style == ReverbParams::shimmer       ? 0.6
                                                                      : 1.0;
-    earlyGain = earlyStyle * (0.85 - 0.7 * p.distance) * (1.0 + 0.6 * std::min(p.character, 0.5f));
+    earlyTarget = earlyStyle * (0.85 - 0.7 * p.distance) * (1.0 + 0.6 * std::min(p.character, 0.5f));
     earlyCoef = 1.0 - std::exp(-2.0 * pi * (12000.0 - 8000.0 * p.distance) * (0.5 + 0.5 * p.brightness) / fs);
     // the early digital reverbs always moved a little; a shimmer hall too
     const double baseMod = style == ReverbParams::vintage ? 0.4 : style == ReverbParams::shimmer ? 0.3 : 0.0;
-    modDepth = (baseMod + std::pow(static_cast<double>(p.character), 1.5) * maxModMs) * 1e-3 * fs;
+    modTarget = (baseMod + std::pow(static_cast<double>(p.character), 1.5) * maxModMs) * 1e-3 * fs;
     if (spring)
-        modDepth *= 0.5;   // a spring only wobbles a little
+        modTarget *= 0.5;   // a spring only wobbles a little
 
     // Shimmer: how much of the pitched output goes back in; phase step of the shifter's window per sample (a ratio
     // above 1 reads ever closer to the newest sample)
@@ -528,11 +537,32 @@ void ReverbEngine::Impl::update()
     // A spring's sound is mostly its first, direct chirp, so its level hardly grows with the decay.
     constexpr double styleGains[] = { 0.9, 0.45, 2.5, 0.9, 0.54, 1.34 };   // about equally loud
     const double styleGain = styleGains[style];
-    lateGain = styleGain * std::pow(fs * targetDecay(p, 1000.0) / (6.91 * loop), spring ? -0.05 : -0.35);
+    lateTarget = styleGain * std::pow(fs * targetDecay(p, 1000.0) / (6.91 * loop), spring ? -0.05 : -0.35);
 
-    for (auto& t : tone)
-        t.design(detail::Biquad::highShelf, 5000.0, (p.brightness - 0.6) * 15.0, 0.7071, fs);
+    toneTarget = (p.brightness - 0.6) * 15.0;
+}
 
+// Moves the decay times and the brightness shelf a part (0 ... 1) of the way to their targets. A step in these
+// filters clicks. Returns whether anything moved.
+bool ReverbEngine::Impl::glideFilters(double part)
+{
+    bool moved = false;
+    for (size_t k = 0; k < bands; ++k)
+        if (decayNow[k] != decayTarget[k])
+        {
+            const double ratio = decayTarget[k] / std::max(decayNow[k], 1.0e-3);
+            decayNow[k] = part >= 1.0 || std::abs(ratio - 1.0) < 1.0e-3 ? decayTarget[k] : std::max(decayNow[k], 1.0e-3) * std::pow(ratio, part);
+            moved = true;
+        }
+    if (toneNow != toneTarget)
+    {
+        toneNow = part >= 1.0 || std::abs(toneTarget - toneNow) < 0.01 ? toneTarget : toneNow + part * (toneTarget - toneNow);
+        moved = true;
+    }
+    if (part >= 1.0 || moved)
+        for (auto& t : tone)
+            t.design(detail::Biquad::highShelf, 5000.0, toneNow, 0.7071, fs);
+    return moved;
 }
 
 // One loop EQ: gain per pass = -60 dB x loop length / T60, per band.
@@ -551,7 +581,7 @@ void ReverbEngine::Impl::loopEq(std::array<detail::Biquad, bands>& eq, const std
     for (int k = 0; k < bands; ++k)
     {
         const auto i = static_cast<size_t>(k);
-        t[i] = std::clamp(-60.0 * length[i] / (fs * decayTarget[i]) - lossDb[i], -40.0, 0.0);
+        t[i] = std::clamp(-60.0 * length[i] / (fs * decayNow[i]) - lossDb[i], -40.0, 0.0);
     }
     for (int b = 0; b < bands; ++b)
     {
@@ -706,6 +736,13 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
     if (s.curveDirty)
     {
         s.update();
+        if (s.snap || s.rampSnap)
+        {
+            s.modDepth = s.modTarget;
+            s.lateGain = s.lateTarget;
+            s.earlyGain = s.earlyTarget;
+            s.glideFilters(1.0);
+        }
         if (s.snap)
             for (auto& tank : s.tanks)
             {
@@ -752,7 +789,7 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
     const double peakFall = std::pow(0.5, 1.0 / s.fs);   // the recent peak halves every second
     const double duckDown = coef(0.01), duckUp = coef(0.25);
     const double gateOpen = coef(0.002), gateClose = coef(0.06);
-    const double rampStep = coef(0.02);
+    const double rampStep = coef(0.02), modGlide = coef(0.15);   // the modulation depth moves the pitch: slower
     const int gateHoldSamples = static_cast<int>(std::clamp(static_cast<double>(p.gateHoldMs), 1.0, 5000.0) * 1e-3 * s.fs);
 
     const bool spring = s.style == ReverbParams::spring;
@@ -767,10 +804,22 @@ void ReverbEngine::process(const float* const* in, float* const* out, int numSam
                 lengthsMoving |= std::abs(line.length - line.target) > 0.01;
     }
 
+    const int glideStep = std::max(1, static_cast<int>(s.fs / 1500.0));   // 32 samples at 48 kHz
+    const double glidePart = 1.0 - std::exp(-glideStep / (0.05 * s.fs));
+
     for (int n = 0; n < numSamples; ++n)
     {
+        if (--s.glideWait <= 0)
+        {
+            s.glideWait = glideStep;
+            if (s.glideFilters(glidePart))   // Decay, Brightness or the Decay Rate EQ moved
+                s.updateLoops();
+        }
         for (size_t k = 0; k < target.size(); ++k)
             s.ramp[k] += rampStep * (target[k] - s.ramp[k]);
+        s.modDepth += modGlide * (s.modTarget - s.modDepth);
+        s.lateGain += rampStep * (s.lateTarget - s.lateGain);
+        s.earlyGain += rampStep * (s.earlyTarget - s.earlyGain);
         const double cross = s.ramp[0], side = s.ramp[1], mix = s.ramp[2];
         const double inL = s.ramp[3], inR = s.ramp[4], outL = s.ramp[5], outR = s.ramp[6];
         const auto dryL = static_cast<float>(in[0][n] * inL), dryR = static_cast<float>(in[1][n] * inR);

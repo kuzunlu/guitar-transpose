@@ -1,13 +1,13 @@
 # Guitar Tools manual
 
-Guitar Tools is a VST3 plugin for guitar, made for Ableton Live on Windows. It has seven sections. The sound goes
+Guitar Tools is a VST3 plugin for guitar, made for Ableton Live on Windows. It has eight sections. The sound goes
 through them in this order:
 
-**Compressor → Envelope filter → Transpose → Doubler → Tremolo → Delay ⇄ Reverb**
+**Compressor → Envelope filter → Transpose → Fuzz → Doubler → Tremolo → Delay ⇄ Reverb**
 
 (A switch on the Delay tab puts the Delay before or after the Reverb.)
 
-![The sound goes through the Compressor, Envelope filter, Transpose, Doubler, Tremolo, then Delay and Reverb in either order, then the safety limiter](images/signal-chain.svg)
+![The sound goes through the Compressor, Envelope filter, Transpose, Fuzz, Doubler, Tremolo, then Delay and Reverb in either order, then the safety limiter](images/signal-chain.svg)
 
 Every control has a tooltip: hold the mouse over it for a short explanation. This manual explains the same things
 with more room, and gives tips on what to use when.
@@ -22,13 +22,14 @@ with more room, and gives tips on what to use when.
 4. [Compressor](#4-compressor)
 5. [Envelope filter](#5-envelope-filter)
 6. [Transpose](#6-transpose)
-7. [Doubler](#7-doubler)
-8. [Tremolo](#8-tremolo)
-9. [Delay](#9-delay)
-10. [Reverb](#10-reverb)
-11. [Studio render](#11-studio-render)
-12. [Delay (latency) and CPU](#12-delay-latency-and-cpu)
-13. [Questions and problems](#13-questions-and-problems)
+7. [Fuzz](#7-fuzz)
+8. [Doubler](#8-doubler)
+9. [Tremolo](#9-tremolo)
+10. [Delay](#10-delay)
+11. [Reverb](#11-reverb)
+12. [Studio render](#12-studio-render)
+13. [Delay (latency) and CPU](#13-delay-latency-and-cpu)
+14. [Questions and problems](#14-questions-and-problems)
 
 ---
 
@@ -38,7 +39,7 @@ with more room, and gives tips on what to use when.
    Windows may warn that the installer is not signed: choose **More info → Run anyway**.
 2. In Ableton: **Options → Preferences → Plug-ins → Rescan**. The plugin shows up under **Kursat**, as
    **Guitar Tools**.
-3. Put it on your guitar track, **after your amp sim**. Use a **stereo** track: the Doubler, Delay and Reverb need
+3. Put it on your guitar track, **after your amp sim**. (For the Fuzz, see [where to put it](#where-to-put-it).) Use a **stereo** track: the Doubler, Delay and Reverb need
    stereo (in Ableton every audio track is stereo, so this is normal).
 4. Every section starts switched off (Transpose is on, but at 0 semitones it does nothing). Switch on what you need
    with the power button at the top of each tab.
@@ -369,11 +370,95 @@ repeating note, it follows each cycle as the pitch moves. It switches back to tr
 Overlapping strings, very low notes and heavy distortion can make the bend harder to follow.
 
 The live shift adds 2 ms down and 7 ms up. With both Transpose and Fine at zero, or with the section off, it adds no delay.
-For the best quality on a recorded part, use [Studio render](#11-studio-render).
+For the best quality on a recorded part, use [Studio render](#12-studio-render).
 
 ---
 
-## 7. Doubler
+## 7. Fuzz
+
+A warm fuzz pedal. Fuzz is the strongest kind of distortion: it cuts the top and bottom off the guitar's wave until it
+is almost square. That gives long sustain and many overtones.
+
+What makes this one different:
+
+- **The warmth stays.** Warm fuzz has strong *even* overtones (the octave above your note). In most fuzzes they come
+  and go with how hard you play. Here they keep the share you set, from the pick to the end of the note.
+- **It can bloom.** A note can start tight and grow warmer while it rings.
+- **Chords stay clear.** Clarity fuzzes the low, middle and high notes of a chord apart from each other.
+
+![The Fuzz tab: the header row, the wave and the last 3 seconds, and the controls](images/fuzz.png)
+
+The view shows your guitar's wave in blue and the fuzz in yellow, both at full height. On the right are the last 3
+seconds: how loud you play (blue) and how much warmth there is (yellow). When yellow reaches the top, Starve has choked the
+note. It is dark while the gate is closed.
+
+### Where to put it
+
+A fuzz belongs **before** the amp:
+
+- **Before your amp sim:** put Guitar Tools in front of it and switch **Speaker off**. The amp sim has its own speaker. If you
+  also use the Doubler, Delay or Reverb, put a second Guitar Tools after the amp sim for those.
+- **Without an amp sim:** leave **Speaker on**. It takes away the fizz, like a real guitar speaker.
+- **After your amp sim:** this works too, best with a clean amp and Speaker on.
+
+Inside the plugin it comes after Transpose, because Transpose needs the clean guitar to follow your notes.
+
+### Quick start
+
+1. Switch on **Fuzz** (the power button). Voice **Velvet**.
+2. Set **Fuzz** for how much dirt and sustain you want.
+3. Turn **Warmth** up for a rounder sound, down for a buzzier one.
+4. Play a chord. If it is muddy, turn up **Clarity** and **Tight**.
+5. Make it darker or brighter with **Tone**.
+
+### Voices
+
+| Voice | Sound |
+|---|---|
+| **Velvet** | One soft clipping stage. Round and smooth. |
+| **Wool** | Two stages with the highs taken out between them, and less mids. Thick, with long sustain. |
+| **Rasp** | The highs are pushed into two harder stages. Bright and biting. |
+| **Octave** | Adds a note one octave higher. It is clearest on single notes above the 7th fret, with the neck pickup. Chords get wild. |
+
+### The controls
+
+| Control | What it does |
+|---|---|
+| **Fuzz** | How hard the guitar is pushed into the clipping. The volume stays about the same. |
+| **Warmth** | How much even overtone there is. 0 % (with Bloom at 0 % too) = none: hollow and buzzy. |
+| **Bloom** | Extra warmth that grows while a note rings. It starts again at every pick. |
+| **Bloom time** | How long the bloom takes to come in. |
+| **Touch** | Playing softer, or turning down your guitar's volume, also turns the fuzz down, so it cleans up. 0 % = always full fuzz. |
+| **Clarity** | Fuzzes the parts of a chord apart from each other. 0 % = all together, like a normal pedal. |
+| **Tight** | Takes the lows away before the fuzz. Higher = tighter riffs and palm mutes. |
+| **Body** | The clean lows of your guitar, mixed in under the fuzz. With Tight turned up: a tight fuzz with a full bottom. |
+| **Starve** | Like a dying battery: notes get thin and spluttery as they fade, then choke. |
+| **Pickup load** | An old fuzz weighs down the pickup, so it loses highs *before* the fuzz. That makes the fuzz smoother. |
+| **Tone** | Takes the highs away *after* the fuzz. Lower = darker. |
+| **Mids** | The middle, around 650 Hz. Less = scooped. More = it cuts through a mix. |
+| **Speaker** | A guitar speaker's sound. Switch it off when an amp sim comes after the plugin. |
+| **Input** | Turn it up for a quiet guitar. Touch and Starve count from a normal pick at about -12 dB. |
+| **Gate** | Below this level the fuzz closes, so it does not lift hiss and hum between notes. If notes are cut off too early, turn it down. -100 = off. |
+| **Mix** | 100 % = only the fuzz. Lower values blend in the clean guitar. |
+| **Output** | The level coming out of the section. |
+
+### Recipes
+
+| Sound | Settings |
+|---|---|
+| **Warm and smooth** | Velvet, Fuzz 60 %, Warmth 60 %, Pickup load 45 %, Tone 3800 Hz. |
+| **Lead that opens up** | Velvet, Fuzz 80 %, Warmth 20 %, Bloom 90 %, Bloom time 900 ms, Touch 0 %. |
+| **Wall of chords** | Wool, Fuzz 75 %, Clarity 80 %, Body 40 %. |
+| **Tight riffs** | Rasp, Tight 160 Hz, Body 45 %, Clarity 60 %, Touch 0 %. |
+| **Dying battery** | Velvet, Starve 75 %, Body 0 %, Touch 0 %. |
+| **Clean to fuzz with your fingers** | Velvet, Touch 100 %, Fuzz 55 %. Pick softly for clean, hard for fuzz. |
+
+Factory presets: **Warm Fuzz**, **Blooming Lead**, **Wool Wall**, **Tight Rasp**, **Octave Fuzz**, **Dying Battery** and
+**Clean-up Fuzz**.
+
+---
+
+## 8. Doubler
 
 Simulates several performances from one recording. A detected pick sets the timing of each take, including the
 original. Each copy gets a slightly different attack, tone, level and tuning. Sustained notes keep their timing
@@ -400,7 +485,7 @@ summed to mono).
 
 ---
 
-## 8. Tremolo
+## 9. Tremolo
 
 The volume goes up and down in a steady pulse, like the tremolo of an old amp. It comes after the Doubler and before
 the Delay and Reverb, so the echoes and the room repeat the pulsing. It adds no delay, and it works on mono tracks
@@ -481,7 +566,7 @@ Factory presets: **Classic Tremolo**, **Harmonic Tremolo**, **Opto Throb**, **St
 
 ---
 
-## 9. Delay
+## 10. Delay
 
 A delay plays your guitar again a moment later: an **echo**. The echo can come back again and again, each time a
 little quieter: the **repeats**. This tab goes from a single short slapback to rhythmic patterns, old tape and
@@ -764,7 +849,7 @@ but the XY pads. Up to 24 slots.
 
 ---
 
-## 10. Reverb
+## 11. Reverb
 
 A reverb is the sound of a room. When you play in a real room, your sound bounces off the walls, the floor and the
 ceiling, thousands of times, and those reflections reach your ears a little later and a little quieter. That cloud
@@ -923,7 +1008,7 @@ sounds like that room, including the Decay Rate EQ and the EQ. They stay normal 
 
 ---
 
-## 11. Studio render
+## 12. Studio render
 
 For a recorded DI track, Studio render gives the best-quality transpose. It works on the whole recording at once
 (not in real time), so it can follow every overtone from its pick to its end.
@@ -939,7 +1024,7 @@ Tip: play your part through the Live transpose (or dry), then render the DI here
 
 ---
 
-## 12. Delay (latency) and CPU
+## 13. Delay (latency) and CPU
 
 A section only adds delay **while it is on and doing something**. Off, at 0 semitones, or with the plugin bypassed,
 it adds none. Ableton makes up for the delay automatically, so your tracks stay in time.
@@ -949,17 +1034,18 @@ it adds none. Ableton makes up for the delay automatically, so your tracks stay 
 | Compressor | None, unless Max lookahead (adds that much) or Oversampling (a little) is on |
 | Transpose | 2 ms down, 7 ms up |
 | Doubler | 0.25 ms (Live mode), about 0.7 s (Studio mode) |
-| Envelope filter, Tremolo, Delay, Reverb | None |
+| Envelope filter, Fuzz, Tremolo, Delay, Reverb | None |
 
 When the delay changes (a section with delay switched on or off), Ableton moves the track to stay in time.
 For playing live through the plugin, keep the sections with delay to what you need.
 
 **CPU:** a section that is off uses no CPU, and so does a view that is off or not showing. The Compressor's heaviest
-settings are its feedback styles (Vari-Mu, Classic, Tube Opto) with high oversampling.
+settings are its feedback styles (Vari-Mu, Classic, Tube Opto) with high oversampling. The Fuzz uses about half as
+much when the left and right side are the same (a mono guitar) as when they differ.
 
 ---
 
-## 13. Questions and problems
+## 14. Questions and problems
 
 **The Doubler, Delay or Reverb does nothing.** They need a stereo track (and so does the Tremolo's Pan type). In Ableton every track is stereo; in other
 hosts check that the track is not mono.

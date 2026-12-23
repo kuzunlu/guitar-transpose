@@ -4,6 +4,7 @@ add_executable(tp_tests
     DelayLineTests.cpp
     DoublerEngineTests.cpp
     EnvelopeFilterTests.cpp
+    FuzzTests.cpp
     LiveEngineTests.cpp
     LoudnessTests.cpp
     ModulationTests.cpp
@@ -40,6 +41,8 @@ target_sources(tp_plugin_tests PRIVATE
     ${PLUGIN_DIR}/CompressorDisplay.cpp
     ${PLUGIN_DIR}/EnvelopeFilterSection.cpp
     ${PLUGIN_DIR}/EnvelopeFilterPage.cpp
+    ${PLUGIN_DIR}/FuzzSection.cpp
+    ${PLUGIN_DIR}/FuzzPage.cpp
     ${PLUGIN_DIR}/TremoloSection.cpp
     ${PLUGIN_DIR}/TremoloPage.cpp
     ${PLUGIN_DIR}/OutputEqParams.cpp

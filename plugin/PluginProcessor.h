@@ -14,6 +14,7 @@
 #include "CompressorSection.h"
 #include "DelaySection.h"
 #include "EnvelopeFilterSection.h"
+#include "FuzzSection.h"
 #include "ReverbSection.h"
 #include "StudioRender.h"
 #include "TremoloSection.h"
@@ -57,6 +58,7 @@ public:
     CompressorSection& compressorSection() { return compressor; }
     EnvelopeFilterSection& envelopeFilterSection() { return envFilter; }
     TremoloSection& tremoloSection() { return tremolo; }
+    FuzzSection& fuzzSection() { return fuzz; }
     History& history() { return undoHistory; }
     tp::ToneLearner& toneLearner() { return learner; }
     StudioRender& studioRender() { return render; }
@@ -87,12 +89,12 @@ public:
 
     // The section meters: the highest sample going into and out of each section since the window last read them.
     static constexpr int levelTranspose = 0, levelDoubler = 1, levelDelay = 2, levelReverb = 3, levelCompressor = 4, levelFilter = 5,
-                         levelTremolo = 6;
+                         levelTremolo = 6, levelFuzz = 7;
     struct SectionLevel
     {
         std::atomic<float> in { 0.0f }, out { 0.0f };
     };
-    std::array<SectionLevel, 7> sectionLevels;
+    std::array<SectionLevel, 8> sectionLevels;
 
 private:
     enum Mode { live = 0, studio = 1 };
@@ -111,6 +113,7 @@ private:
     CompressorSection compressor;
     EnvelopeFilterSection envFilter;
     TremoloSection tremolo;
+    FuzzSection fuzz;
     History undoHistory { params };
     MidiLearn midi { params };
     Presets presetStore { params };

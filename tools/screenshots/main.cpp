@@ -376,8 +376,18 @@ int main (int argc, char* argv[])
     pump (200);
     shoot (proc, *editor, outDir.getChildFile ("tremolo-harmonic.png"));
 
-    // the Envelope filter tab: the classic resonant low pass, opened by the picks
+    // the Fuzz tab: Velvet with a clear bloom
     set (proc, "tremOn", 0.0f);
+    set (proc, "fuzzOn", 1.0f);
+    set (proc, "fzBloom", 80.0f);
+    set (proc, "fzBloomTime", 200.0f);
+    if (auto* tabs = findTabs (editor.get()))
+        tabs->setCurrentTabIndex (MainView::tabFuzz);
+    pump (200);
+    shoot (proc, *editor, outDir.getChildFile ("fuzz.png"));
+    set (proc, "fuzzOn", 0.0f);
+
+    // the Envelope filter tab: the classic resonant low pass, opened by the picks
     set (proc, "envFilterOn", 1.0f);
     set (proc, "efResonance", 70.0f);
     set (proc, "efFrom", 300.0f);

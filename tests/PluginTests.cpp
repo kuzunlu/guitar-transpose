@@ -2322,3 +2322,187 @@ TEST_CASE("Plugin window: the Tremolo and Envelope filter tabs; Harmonic's setti
     pump(50);
     CHECK(! p.proc->envelopeFilterSection().viewWanted.load());
 }
+
+// ================================================================================================ Fuzz (PLAN 22)
+
+TEST_CASE("Plugin: the Fuzz adds overtones with no latency; switched off it leaves no trace; it works on a mono track")
+{
+    for (int channels : { 1, 2 })
+    {
+        Plugin p(48000.0, 512, channels);
+        std::vector<float> x((size_t) p.fs);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = 0.25f * (float) std::sin(2.0 * juce::MathConstants<double>::pi * 200.0 * (double) i / p.fs);
+        // how much of the sound is not the 200 Hz tone itself
+        auto overtones = [&](const juce::AudioBuffer<float>& b)
+        {
+            const int from = (int) (0.5 * p.fs), n = (int) (0.25 * p.fs);
+            double c = 0.0, s = 0.0, total = 0.0;
+            for (int i = 0; i < n; ++i)
+            {
+                const double a = 2.0 * juce::MathConstants<double>::pi * 200.0 * i / p.fs, v = b.getSample(0, from + i);
+                c += v * std::cos(a);
+                s += v * std::sin(a);
+                total += v * v;
+            }
+            return 1.0 - 2.0 * (c * c + s * s) / n / total;
+        };
+        CHECK(overtones(p.run(x)) < 0.001);
+        p.set("fuzzOn", 1.0f);
+        const auto out = p.run(x);
+        CHECK(p.proc->getLatencySamples() == 0);
+        CHECK(p.proc->fuzzSection().isRunning());
+        CHECK(overtones(out) > 0.05);
+        p.set("fuzzOn", 0.0f);
+        p.run(noise(0.1, p.fs));
+        CHECK(! p.proc->fuzzSection().isRunning());
+        const auto again = p.run(x);
+        float diff = 0.0f;
+        for (int i = 0; i < again.getNumSamples(); ++i)
+            diff = std::max(diff, std::abs(again.getSample(0, i) - x[(size_t) i]));
+        CHECK(diff == 0.0f);
+    }
+}
+
+TEST_CASE("Plugin: a project saved before 0.7.0 opens with the Fuzz off; a Fuzz section preset changes only the Fuzz")
+{
+    Plugin p;
+    p.set("fuzzOn", 1.0f);
+    p.set("fzWarmth", 90.0f);
+    juce::XmlElement old("TransposeState");
+    auto* e = old.createNewChildElement("PARAM");
+    e->setAttribute("id", "tremOn");
+    e->setAttribute("value", 1.0);
+    juce::MemoryBlock block;
+    juce::AudioProcessor::copyXmlToBinary(old, block);
+    p.proc->setStateInformation(block.getData(), (int) block.getSize());
+    CHECK(p.get("tremOn") == 1.0f);
+    CHECK(p.get("fuzzOn") == 0.0f);
+    CHECK(p.get("fzWarmth") == 45.0f);
+
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("GuitarToolsFuzzTests");
+    folder.deleteRecursively();
+    p.proc->presets().folderOverride = folder;
+    p.set("fzVoice", 2.0f);
+    p.set("fzStarve", 33.0f);
+    REQUIRE(p.proc->presets().saveSection("Fuzz", "Test fuzz"));
+    p.set("fzVoice", 0.0f);
+    p.set("fzStarve", 0.0f);
+    p.set("tmDepth", 88.0f);
+    REQUIRE(p.proc->presets().loadSection(p.proc->presets().sectionPresets("Fuzz")[0]));
+    CHECK(p.get("fzVoice") == 2.0f);
+    CHECK(std::abs(p.get("fzStarve") - 33.0f) < 0.01f);
+    CHECK(std::abs(p.get("tmDepth") - 88.0f) < 0.01f);
+    folder.deleteRecursively();
+}
+
+TEST_CASE("Plugin window: the Fuzz tab")
+{
+    Plugin p;
+    p.set("fuzzOn", 1.0f);
+    Window w(p);
+    w.showTab(MainView::tabFuzz);
+    CHECK(p.proc->fuzzSection().viewWanted.load());
+    CHECK(! p.proc->tremoloSection().viewWanted.load());
+    auto* page = findChild<FuzzPage>(w.editor.get());
+    REQUIRE(page != nullptr);
+    // every control is on the page, whole and apart from the others
+    std::vector<juce::Component*> all;
+    for (const char* id : { "fzFuzz", "fzWarmth", "fzBloom", "fzBloomTime", "fzTouch", "fzClarity", "fzTight", "fzBody", "fzStarve", "fzLoad",
+                            "fzTone", "fzMids", "fzSpeaker", "fzInput", "fzGate", "fzMix", "fzOutput" })
+    {
+        auto* c = page->controls().controlFor(id);
+        INFO(id);
+        REQUIRE(c != nullptr);
+        CHECK(page->controls().getLocalBounds().contains(c->getBounds()));
+        for (auto* other : all)
+            CHECK(! c->getBounds().intersects(other->getBounds()));
+        all.push_back(c);
+    }
+    auto* bloomTime = page->controls().controlFor("fzBloomTime");
+    CHECK(bloomTime->getAlpha() == 1.0f);
+    p.set("fzBloom", 0.0f);
+    pump(50);
+    CHECK(bloomTime->getAlpha() < 0.5f);   // no bloom: its time does nothing
+    p.run(noise(0.3, p.fs));               // the view draws what the audio sends
+    pump(100);
+    w.showTab(MainView::tabTremolo);
+    CHECK(! p.proc->fuzzSection().viewWanted.load());
+}
+
+// Jumps a knob from one end to the other while a 220 Hz tone plays. Returns the loudest sound at the very top end just after the
+// jump (the 4th difference: a click lives there), and the loudest while the knob stands still.
+namespace
+{
+std::pair<float, float> knobClick(const char* sectionOn, const juce::String& id, bool up)
+{
+    Plugin p(48000.0, 256);
+    p.set(sectionOn, 1.0f);
+    auto* q = p.proc->state().getParameter(id);
+    REQUIRE(q != nullptr);
+    q->setValueNotifyingHost(up ? 0.0f : 1.0f);
+    std::vector<float> x((size_t) (256 * 188));   // 1 s
+    double phase = 0.0;
+    auto next = [&]
+    {
+        for (auto& v : x)
+        {
+            v = 0.2f * (float) std::sin(phase);
+            phase += 2.0 * juce::MathConstants<double>::pi * 220.0 / p.fs;
+        }
+        return p.run(x);
+    };
+    const auto before = next();
+    q->setValueNotifyingHost(up ? 1.0f : 0.0f);
+    const auto after = next();
+    auto top = [](const juce::AudioBuffer<float>& b, int from, int to)
+    {
+        float m = 0.0f;
+        const auto* s = b.getReadPointer(0);
+        for (int i = std::max(4, from); i < to; ++i)
+            m = std::max(m, std::abs(s[i] - 4.0f * s[i - 1] + 6.0f * s[i - 2] - 4.0f * s[i - 3] + s[i - 4]));
+        return m;
+    };
+    const int n = before.getNumSamples();
+    return { top(after, 4, 4800), std::max({ top(before, n - 9600, n), top(after, n - 9600, n), 1.0e-4f }) };
+}
+} // namespace
+
+TEST_CASE("Plugin: knobs that used to click when they jump no longer do")
+{
+    // measured before 0.7.0: Delay Drive 0.64, Reverb Character 0.084, Delay output saturation 0.057, Reverb Decay 0.045,
+    // Brightness 0.019
+    struct Knob { const char* on; const char* id; };
+    for (const auto knob : { Knob { "delayOn", "dlDrive" }, Knob { "delayOn", "dlOutSat" }, Knob { "reverbOn", "rvCharacter" },
+                             Knob { "reverbOn", "rvDecay" }, Knob { "reverbOn", "rvBrightness" }, Knob { "fuzzOn", "fzMix" } })
+        for (bool up : { true, false })
+        {
+            const auto [jump, steady] = knobClick(knob.on, knob.id, up);
+            INFO(knob.id << (up ? " up: " : " down: ") << jump << ", standing still " << steady);
+            CHECK(jump < std::max(0.008f, 3.0f * steady));
+        }
+}
+
+// Not run by default: the same for every knob of a section, listing the ones that click. One section at a time:
+// tp_plugin_tests "[knobs]" -c rv      (cp, ef, fz, tm, dl or rv)
+TEST_CASE("Audit: knobs that click", "[.][knobs]")
+{
+    struct Part { const char* on; const char* prefix; };
+    for (const auto part : { Part { "compOn", "cp" }, Part { "envFilterOn", "ef" }, Part { "fuzzOn", "fz" }, Part { "tremOn", "tm" },
+                             Part { "delayOn", "dl" }, Part { "reverbOn", "rv" } })
+        SECTION(part.prefix)
+        {
+            std::vector<juce::String> ids;
+            {
+                Plugin p;
+                for (auto* q : p.proc->getParameters())
+                    if (auto* f = dynamic_cast<juce::AudioParameterFloat*>(q); f != nullptr && f->paramID.startsWith(part.prefix)
+                        && ! f->paramID.containsAnyOf("23456789") && f->isAutomatable())
+                        ids.push_back(f->paramID);
+            }
+            for (const auto& id : ids)
+                for (bool up : { true, false })
+                    if (const auto [jump, steady] = knobClick(part.on, id, up); jump > 5.0f * steady)
+                        std::printf("%-14s %s: %.4f, steady %.4f (%.0f x)\n", id.toRawUTF8(), up ? "up  " : "down", jump, steady, jump / steady);
+        }
+}

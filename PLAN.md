@@ -1,9 +1,9 @@
 # Guitar Transpose Plugin — Master Plan
 
-Originally written 2026-11-12. Status updated 2026-12-14.
+Originally written 2026-11-12. Status updated 2026-12-23.
 
-Guitar Tools now builds as a Windows VST3 and standalone app. The seven effects are implemented in C++.
-The work since v0.6.2 covers the editor, live bend and vibrato tracking, and the Doubler's pick response.
+Guitar Tools now builds as a Windows VST3 and standalone app. The eight effects are implemented in C++.
+Version 0.7.0 adds the Fuzz (section 22). Version 0.6.3 covered the editor, live bend and vibrato tracking, and the Doubler's pick response.
 See the [README](README.md) for builds, the [manual](docs/MANUAL.md) for controls, and
 [decisions](docs/DECISIONS.md) and [results](docs/RESULTS.md) for implementation changes and measurements.
 
@@ -1634,3 +1634,35 @@ Engine: the wave shapes; Standard / Bias / Pan / Harmonic against their formulas
 phase; Optical falls faster than it rises; restart and Rise after a pick; dynamics; no clicks. Filter: measured
 response against the formula; the envelope moves the frequency up (or down); the LFO; Mix 0 = the input; stays
 stable at full resonance. Plugin: off = the input unchanged, no latency when on, section presets, the tabs.
+
+---
+
+## 22. Fuzz (user request 2026-12-23)  **[BUILT AND TESTED 2026-12-23 — released in v0.7.0, not yet heard on a guitar]**
+
+User: "we can maybe build a very unique warm fuzz pedal also all the other sections can be improved you are free to do
+research". The design is mine. Section `core/src/FuzzEngine.cpp`, parameters `fuzzOn`, `fz...` (ID version 12), its own tab.
+
+Chain: Compressor -> Envelope filter -> Transpose -> **Fuzz** -> Doubler -> Tremolo -> Delay <-> Reverb. After Transpose,
+because the pitch follower needs the clean guitar. Off = no CPU; no latency; mono and stereo.
+
+**Warmth, the main idea.** A sine of peak A, clipped hard after adding a bias b, is a pulse. Its 2nd harmonic is
+H2 / H1 = b / A. A normal fuzz has a fixed b, so H2 / H1 changes with the level A. Here b = w A, where A is followed,
+so H2 / H1 = w at every level. w = 0.6 Warmth + 0.45 Bloom r, at most 0.85. r is 0 at a pick and goes to 1 with the time
+constant Bloom time. Starve adds a fixed bias t too, so w grows by t / A as the note fades, and at 1 nothing crosses zero:
+the note chokes. t = -60 ... -26 dBFS.
+
+**Clipping.** f(u) = u / sqrt(1 + u^2). First-order antiderivative anti-aliasing has a closed form for this curve:
+(u1 + u0) / (sqrt(1 + u1^2) + sqrt(1 + u0^2)), with no division that can be 0 / 0. It runs at 8x the sample rate (4x from
+60 kHz, 2x from 120 kHz) with polyphase all-pass half-band filters (`core/src/HalfbandIir.h`), which are only a few
+samples late. Velvet: one stage. Wool: two stages with a 2.2 kHz low-pass between, 5 dB less mids. Rasp: +9 dB of highs, two stages. Octave:
+the rectified wave, then one stage.
+
+**Clarity.** Seven bands (crossovers 130, 220, 370, 620, 1100, 2200 Hz, 24 dB/oct, summing to an all-pass). Each band is
+clipped with its own bias and comes out at its own share of the level. Clarity blends from one stage for everything to these.
+
+**Around it.** Pickup load: a one-pole low-pass from 20 kHz down to 900 Hz before the clipping. Tight: a high-pass before
+it. Body: the lows under about 400 Hz, clean, divided by the level so they are as even as the fuzz. Touch: the gain drops by Touch
+dB for each dB the playing is under -12 dBFS. Gate: listens to the guitar before the gain. Speaker: 75 Hz high-pass, +3 dB at
+2.5 kHz, 24 dB/oct low-pass at 5 kHz.
+
+Tests: `tests/FuzzTests.cpp` and "Fuzz" in `tests/PluginTests.cpp`. Numbers: RESULTS, 2026-12-23.

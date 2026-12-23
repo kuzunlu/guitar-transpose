@@ -277,3 +277,52 @@ TEST_CASE("Envelope filter works on a mono track", "[envfilter]")
     CHECK(std::isfinite(y.back()));
     CHECK(e.frequencyNow(1) == e.frequencyNow(0));
 }
+
+TEST_CASE("Envelope filter: Drive makes no out-of-tune tones; Mix stays in line with it", "[envfilter]")
+{
+    // 3520.7 Hz at full Drive: its overtones pass half the sample rate and used to fold back, 33 dB under the note
+    auto p = parked(EnvelopeFilterParams::peak);
+    p.resonance = 0.0f;
+    p.driveDb = 24.0f;
+    const double f = 3520.7;
+    auto e = make(p, 1);
+    const auto x = sine(f, 48000, 0.35f);
+    const auto y = run(e, x, x).l;
+    auto tone = [&](double freq)
+    {
+        double re = 0.0, im = 0.0;
+        const int n = 16384;
+        for (int i = 0; i < n; ++i)
+        {
+            const double a = 2.0 * pi * i / n;
+            const double w = 0.35875 - 0.48829 * std::cos(a) + 0.14128 * std::cos(2.0 * a) - 0.01168 * std::cos(3.0 * a);
+            re += w * y[(size_t) (24000 + i)] * std::cos(2.0 * pi * freq * i / fs);
+            im += w * y[(size_t) (24000 + i)] * std::sin(2.0 * pi * freq * i / fs);
+        }
+        return std::sqrt(re * re + im * im);
+    };
+    double worst = 0.0;
+    for (int h = 7; h < 20; h += 2)   // where each overtone above 24 kHz would land, as far as it can be heard
+        if (const double lands = std::abs(h * f - fs * std::round(h * f / fs)); lands < 20000.0)
+            worst = std::max(worst, tone(lands));
+    INFO("worst folded tone " << 20.0 * std::log10(worst / tone(f)) << " dB");
+    CHECK(20.0 * std::log10(worst / tone(f)) < -80.0);
+
+    // soft notes pass Drive cleanly, so at Mix 50 % the two halves must add up, high notes too
+    p.type = EnvelopeFilterParams::lowPass;
+    p.fromHz = p.toHz = 20000.0f;
+    p.driveDb = 6.0f;
+    for (double freq : { 200.0, 5000.0 })
+    {
+        const auto soft = sine(freq, 24000, 0.001f);
+        double level[2];
+        for (int half = 0; half < 2; ++half)
+        {
+            p.mix = half == 0 ? 0.0f : 0.5f;
+            auto g = make(p, 1);
+            level[half] = rmsDb(run(g, soft, soft).l, 12000, 24000);
+        }
+        INFO(freq << " Hz: " << level[0] << " dB dry, " << level[1] << " dB at 50 %");
+        CHECK(level[1] > level[0] - 1.0);
+    }
+}

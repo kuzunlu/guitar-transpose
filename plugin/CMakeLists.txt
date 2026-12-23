@@ -29,6 +29,8 @@ target_sources(TransposePlugin PRIVATE
     CompressorDisplay.cpp
     EnvelopeFilterSection.cpp
     EnvelopeFilterPage.cpp
+    FuzzSection.cpp
+    FuzzPage.cpp
     TremoloSection.cpp
     TremoloPage.cpp
     OutputEqParams.cpp
@@ -78,6 +80,8 @@ if(TP_SCREENSHOTS)
     CompressorDisplay.cpp
     EnvelopeFilterSection.cpp
     EnvelopeFilterPage.cpp
+    FuzzSection.cpp
+    FuzzPage.cpp
     TremoloSection.cpp
     TremoloPage.cpp
     OutputEqParams.cpp

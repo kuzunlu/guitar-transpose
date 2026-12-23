@@ -6,6 +6,7 @@ add_library(tp_core STATIC
     src/DoublerEngine.cpp
     src/DoublerStudio.cpp
     src/EnvelopeFilterEngine.cpp
+    src/FuzzEngine.cpp
     src/LiveEngine.cpp
     src/LoudnessMeter.cpp
     src/OfflineEngine.cpp

@@ -18,7 +18,8 @@ TransposeProcessor::TransposeProcessor()
       delay (params),
       compressor (params),
       envFilter (params),
-      tremolo (params)
+      tremolo (params),
+      fuzz (params)
 {
     transposeParam = params.getRawParameterValue ("transpose");
     fineParam = params.getRawParameterValue ("fine");
@@ -119,6 +120,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TransposeProcessor::createPa
     CompressorSection::addParameters (layout);
     EnvelopeFilterSection::addParameters (layout);
     TremoloSection::addParameters (layout);
+    FuzzSection::addParameters (layout);
     return layout;
 }
 
@@ -182,6 +184,7 @@ void TransposeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     compressor.prepare (sampleRate, samplesPerBlock, channels);
     envFilter.prepare (sampleRate, samplesPerBlock, channels);
     tremolo.prepare (sampleRate, samplesPerBlock, channels);
+    fuzz.prepare (sampleRate, samplesPerBlock, channels);
     limiter.prepare (sampleRate);
     transposeRunning = doublerRunning = false;
 
@@ -199,6 +202,7 @@ void TransposeProcessor::releaseResources()
     compressor.reset();
     envFilter.reset();
     tremolo.reset();
+    fuzz.reset();
 }
 
 bool TransposeProcessor::transposeWanted() const
@@ -356,6 +360,12 @@ void TransposeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     if (transposeRunning && ! transposeOn && ! transposeAmount.isSmoothing())
         transposeRunning = false;   // faded out: stop running
     peak (sectionLevels[levelTranspose].out, buffer, numSamples);
+
+    // Fuzz (PLAN 22), after Transpose: the pitch follower needs the clean guitar, and a real guitar in a lower tuning
+    // goes into the pedal already tuned down. No latency; it works on mono tracks too.
+    peak (sectionLevels[levelFuzz].in, buffer, numSamples);
+    fuzz.process (buffer, channels, numSamples, bypassed);
+    peak (sectionLevels[levelFuzz].out, buffer, numSamples);
     peak (sectionLevels[levelDoubler].in, buffer, numSamples);
 
     // Doubler (PLAN 16), after the transpose section. It needs a stereo output; on a mono track it stays off.

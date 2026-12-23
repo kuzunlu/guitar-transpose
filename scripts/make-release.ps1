@@ -50,7 +50,7 @@ $installer = "Guitar-Tools-Setup-$number.exe"
 Copy-Item "build\installer\$installer" "$out\"
 
 $notes = @'
-**Guitar Tools** by Kursat: a **Compressor**, **Transpose**, a guitar **Doubler**, a **Delay** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
+**Guitar Tools** by Kursat: a **Compressor**, an **Envelope filter**, **Transpose**, a warm **Fuzz**, a guitar **Doubler**, a **Tremolo**, a **Delay** and a **Reverb** in one VST3 plugin, made for Ableton Live on Windows.
 
 **Manual:** [docs/MANUAL.md](https://github.com/kuzunlu/guitar-transpose/blob/main/docs/MANUAL.md) explains every section and control. Hover over any control in the plugin for a short explanation.
 
@@ -62,6 +62,17 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 **Doubler:** put the plugin on a **stereo** track, after your amp sim, and tick **Doubler**. Takes = 2 gives a double (original left, a new take right). Every take plays each note a little early or late, a little sharp or flat, louder or softer, like a player recording the part again. The original moves too, so no take is always first. **New takes** rolls a new set. Hover over any control for help.
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Doubler mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
+
+**New in 0.7.0:** a warm **Fuzz** pedal, and cleaner older sections.
+- **Fuzz** (between Transpose and the Doubler, on its own tab), with four voices: Velvet, Wool, Rasp and Octave. It adds no delay.
+  - **Warmth** sets how much even overtone there is, and keeps that share whether you play loud or soft. **Bloom** lets it grow while a note rings.
+  - **Clarity** fuzzes the parts of a chord apart from each other, so chords stay clear.
+  - **Touch** cleans the fuzz up when you play softer. **Starve** sounds like a dying battery. Also Tight, Body, Pickup load, Tone, Mids, a Gate and Mix.
+  - **Using an amp sim?** Put Guitar Tools in front of it for the Fuzz and switch the Fuzz's **Speaker** off. Without an amp sim, leave Speaker on.
+  - 7 factory presets: Warm Fuzz, Blooming Lead, Wool Wall, Tight Rasp, Octave Fuzz, Dying Battery and Clean-up Fuzz.
+- **Envelope Filter:** Drive is much cleaner on high notes: it no longer adds out-of-tune tones. With Drive at 0 it sounds exactly as before.
+- **Delay and Reverb:** Drive and the output saturation (Delay), and Character, Decay and Brightness (Reverb) no longer click when they jump, for example from automation or a mouse click.
+- Projects saved before open with the Fuzz off.
 
 **New in 0.6.3:** Transpose follows bends and vibrato, and a more natural Doubler.
 - **Transpose bends and vibrato:** on a single clear note, Transpose now follows the moving pitch closely, so bends and vibrato stay in tune. Chords work as before. Best with Mix 100 % on a clean guitar signal, before the amp sim.

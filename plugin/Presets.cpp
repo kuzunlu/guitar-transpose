@@ -60,6 +60,14 @@ const std::vector<Factory>& factoryPresets()
         { "Duck Quack", "filter envelope quack duck vowel wah", { { "envFilterOn", 1 }, { "efType", 0 }, { "efResonance", 70 }, { "efFrom", 300 }, { "efTo", 2000 }, { "efAttack", 2 }, { "efRelease", 200 }, { "efSens", 6 }, { "efMix", 50 } } },
         { "Synth Talk", "filter envelope synth talk", { { "envFilterOn", 1 }, { "efSlope", 1 }, { "efResonance", 80 }, { "efFrom", 200 }, { "efTo", 2500 }, { "efDrive", 6 }, { "efAttack", 3 }, { "efRelease", 250 }, { "efSens", 6 } } },
         { "Robot Steps", "filter random robot steps tempo lfo", { { "envFilterOn", 1 }, { "efControl", 1 }, { "efSlope", 1 }, { "efResonance", 80 }, { "efFrom", 300 }, { "efTo", 3000 }, { "efLfoShape", 5 }, { "efLfoSmooth", 0 }, { "efLfoSync", 12 } } },
+        // the Fuzz (PLAN 22), added in 0.7.0; fzVoice: 0 Velvet, 1 Wool, 2 Rasp, 3 Octave
+        { "Warm Fuzz", "fuzz warm velvet smooth", { { "fuzzOn", 1 }, { "fzWarmth", 60 }, { "fzLoad", 45 }, { "fzTone", 3800 } } },
+        { "Blooming Lead", "fuzz lead sustain bloom warm", { { "fuzzOn", 1 }, { "fzFuzz", 80 }, { "fzWarmth", 20 }, { "fzBloom", 90 }, { "fzBloomTime", 900 }, { "fzTouch", 0 }, { "fzMids", 3 } } },
+        { "Wool Wall", "fuzz thick chords rhythm wool", { { "fuzzOn", 1 }, { "fzVoice", 1 }, { "fzFuzz", 75 }, { "fzClarity", 80 }, { "fzBody", 40 }, { "fzTone", 4000 } } },
+        { "Tight Rasp", "fuzz riff tight palm mute rasp", { { "fuzzOn", 1 }, { "fzVoice", 2 }, { "fzTight", 160 }, { "fzBody", 45 }, { "fzClarity", 60 }, { "fzWarmth", 30 }, { "fzTouch", 0 } } },
+        { "Octave Fuzz", "fuzz octave lead", { { "fuzzOn", 1 }, { "fzVoice", 3 }, { "fzFuzz", 75 }, { "fzLoad", 50 }, { "fzClarity", 0 } } },
+        { "Dying Battery", "fuzz starve sputter gate lofi", { { "fuzzOn", 1 }, { "fzStarve", 75 }, { "fzFuzz", 70 }, { "fzBody", 0 }, { "fzTouch", 0 } } },
+        { "Clean-up Fuzz", "fuzz touch dynamic volume clean", { { "fuzzOn", 1 }, { "fzTouch", 100 }, { "fzFuzz", 55 }, { "fzWarmth", 55 } } },
     };
     return presets;
 }
@@ -248,7 +256,7 @@ void Presets::loadStartup()
 
 bool Presets::inSection (const juce::String& section, const juce::String& id)
 {
-    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : section == "Tremolo" ? "tm"
+    const juce::String prefix = section == "Delay" ? "dl" : section == "Compressor" ? "cp" : section == "Tremolo" ? "tm" : section == "Fuzz" ? "fz"
                               : section == "Envelope Filter" ? "ef" : "rv";
     return id.startsWith (prefix);
 }
