@@ -155,9 +155,14 @@ TEST_CASE("Rates: the delay sounds the same whatever the block size")
 
 TEST_CASE("Rates: the reverb sounds the same whatever the block size")
 {
-    const int style = GENERATE(range(0, 6));
+    const int style = GENERATE(range(0, tp::ReverbParams::styles + 3));   // the last three: Vintage Plate, Room and Classic
     tp::ReverbParams p;
     p.style = style;
+    if (style >= tp::ReverbParams::styles)
+    {
+        p.style = tp::ReverbParams::vintage;
+        p.vintageType = style - tp::ReverbParams::styles + 1;
+    }
     p.mix = 1.0f;
     p.character = 0.5f;
     constexpr double fs = 48000.0;
@@ -185,9 +190,14 @@ TEST_CASE("Rates: the reverb sounds the same whatever the block size")
 
 TEST_CASE("Rates: the reverb rings as long at every sample rate")
 {
-    const int style = GENERATE(range(0, 6));
+    const int style = GENERATE(range(0, tp::ReverbParams::styles + 3));   // the last three: Vintage Plate, Room and Classic
     tp::ReverbParams p;
     p.style = style;
+    if (style >= tp::ReverbParams::styles)
+    {
+        p.style = tp::ReverbParams::vintage;
+        p.vintageType = style - tp::ReverbParams::styles + 1;
+    }
     p.mix = 1.0f;
     p.space = 0.5f;
     p.shimmerAmount = 0.0f;

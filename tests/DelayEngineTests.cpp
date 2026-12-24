@@ -473,6 +473,73 @@ TEST_CASE("Delay: Ducking lowers the echoes while the input plays")
     CHECK(ducked < plain);
 }
 
+TEST_CASE("Delay: a clean echo keeps its highs, repeat after repeat")
+{
+    // the time falls between two samples; before 0.8.0 the 10th repeat had lost 10.7 dB at 12 kHz
+    auto p = clean();
+    p.timeMs = 100.0104f;
+    p.feedback = 0.9f;
+    Signal x(static_cast<size_t>(fs * 1.5), 0.0f);
+    x[0] = 0.1f;
+    tp::DelayEngine d;
+    d.prepare(fs, 256);
+    d.setParams(p);
+    const auto y = run(d, x, x);
+    auto level = [&](int repeat, double f)
+    {
+        const auto at = static_cast<size_t>(repeat * 0.1000104 * fs);
+        double re = 0.0, im = 0.0;
+        for (size_t i = at - 200; i < at + 200; ++i)
+        {
+            re += y.left[i] * std::cos(2.0 * 3.14159265358979 * f * static_cast<double>(i) / fs);
+            im += y.left[i] * std::sin(2.0 * 3.14159265358979 * f * static_cast<double>(i) / fs);
+        }
+        return 10.0 * std::log10(re * re + im * im);
+    };
+    for (double f : { 8000.0, 12000.0 })
+    {
+        const double lost = level(10, 1000.0) - level(10, f);
+        std::printf("  10th repeat, %.0f Hz: %.2f dB under 1 kHz\n", f, lost);
+        CHECK(std::abs(lost) < 1.5);
+    }
+}
+
+TEST_CASE("Delay: Flutter moves the pitch as a tape machine does, at every sample rate")
+{
+    for (double rate : { 44100.0, 96000.0 })
+        for (float amount : { 0.5f, 1.0f })
+        {
+            auto p = clean();
+            p.feedback = 0.0f;
+            p.flutter = amount;
+            tp::DelayEngine d;
+            d.prepare(rate, 256);
+            d.setParams(p);
+            const auto x = sine(1000.0, rate, static_cast<int>(rate * 5), 0.3f);
+            Signal l(x.size()), r(x.size());
+            for (size_t s = 0; s + 256 <= x.size(); s += 256)
+            {
+                const float* i[] = { x.data() + s, x.data() + s };
+                float* o[] = { l.data() + s, r.data() + s };
+                d.process(i, o, 256);
+            }
+            // the time between the upward zero crossings, averaged over 10 periods (10 ms)
+            std::vector<double> crossings;
+            for (size_t n = static_cast<size_t>(rate); n < x.size() - 256; ++n)
+                if (l[n - 1] < 0.0f && l[n] >= 0.0f)
+                    crossings.push_back(static_cast<double>(n) - l[n] / static_cast<double>(l[n] - l[n - 1]));
+            double sum = 0.0;
+            size_t count = 0;
+            for (size_t k = 10; k < crossings.size(); k += 10, ++count)
+                sum += std::pow((crossings[k] - crossings[k - 10]) / (10.0 * rate / 1000.0) - 1.0, 2.0);
+            const double percent = 100.0 * std::sqrt(sum / static_cast<double>(count));
+            std::printf("  flutter %.0f %% at %.0f Hz: the pitch moves by %.2f %%\n", 100.0 * amount, rate, percent);
+            const double wanted = amount * amount;   // about 1 % at the top
+            CHECK(percent > 0.6 * wanted);
+            CHECK(percent < 1.5 * wanted);
+        }
+}
+
 TEST_CASE("Delay: CPU with everything on", "[.cpu]")
 {
     auto p = clean();

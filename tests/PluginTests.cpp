@@ -524,6 +524,45 @@ TEST_CASE("Plugin: a project saved by 0.2.0 (no Delay settings) opens with the D
     CHECK(finite(out));
 }
 
+TEST_CASE("Plugin: a project saved before 0.8.0 keeps its Vintage reverb; a new Vintage starts with the Hall")
+{
+    auto open = [](double style)
+    {
+        juce::XmlElement old("TransposeState");
+        for (const auto& [id, v] : { std::pair { "reverbOn", 1.0 }, std::pair { "rvStyle", style } })
+        {
+            auto* e = old.createNewChildElement("PARAM");
+            e->setAttribute("id", id);
+            e->setAttribute("value", v);
+        }
+        juce::MemoryBlock block;
+        juce::AudioProcessor::copyXmlToBinary(old, block);
+        auto p = std::make_unique<Plugin>();
+        p->proc->setStateInformation(block.getData(), (int) block.getSize());
+        return p;
+    };
+    const auto vintage = open(1.0);
+    CHECK(vintage->get("rvVintageType") == 3.0f);   // Classic, Clean, Chorus: the sound it had
+    CHECK(vintage->get("rvEra") == 2.0f);
+    CHECK(vintage->get("rvMovement") == 0.0f);
+    const auto modern = open(0.0);   // it had no Vintage sound to keep
+    CHECK(modern->get("rvVintageType") == 0.0f);
+    CHECK(modern->get("rvEra") == 1.0f);
+
+    // saved now, the settings come back as they are
+    modern->set("rvStyle", 1.0f);
+    modern->set("rvVintageType", 2.0f);
+    modern->set("rvEra", 0.0f);
+    modern->set("rvMovement", 1.0f);
+    juce::MemoryBlock now;
+    modern->proc->getStateInformation(now);
+    Plugin again;
+    again.proc->setStateInformation(now.getData(), (int) now.getSize());
+    CHECK(again.get("rvVintageType") == 2.0f);
+    CHECK(again.get("rvEra") == 0.0f);
+    CHECK(again.get("rvMovement") == 1.0f);
+}
+
 TEST_CASE("Plugin: a project saved by 0.5.1 opens with the Reverb's Post EQ moved into its EQ, with its slots and MIDI links")
 {
     Plugin p;
@@ -2323,6 +2362,37 @@ TEST_CASE("Plugin window: the Tremolo and Envelope filter tabs; Harmonic's setti
     CHECK(! p.proc->envelopeFilterSection().viewWanted.load());
 }
 
+TEST_CASE("Plugin window: the Reverb's Vintage and Shimmer settings work only in their styles")
+{
+    Plugin p;
+    p.set("reverbOn", 1.0f);
+    Window w(p);
+    w.showTab(MainView::tabReverb);
+    auto* page = findChild<ReverbPage>(w.editor.get());
+    REQUIRE(page != nullptr);
+    std::vector<juce::Component*> all;
+    for (const char* id : { "rvSpace", "rvWidth", "rvVintageType", "rvEra", "rvMovement", "rvShimmer", "rvShimmerPitch", "rvOutputPan" })
+    {
+        auto* c = page->controlFor(id);
+        INFO(id);
+        REQUIRE(c != nullptr);
+        CHECK(page->getLocalBounds().contains(c->getBounds()));
+        for (auto* other : all)
+            CHECK(! c->getBounds().intersects(other->getBounds()));
+        all.push_back(c);
+    }
+    for (int style = 0; style < tp::ReverbParams::styles; ++style)
+    {
+        p.set("rvStyle", (float) style);
+        pump(20);
+        INFO("style " << style);
+        for (const char* id : { "rvVintageType", "rvEra", "rvMovement" })
+            CHECK(page->controlFor(id)->isEnabled() == (style == tp::ReverbParams::vintage));
+        for (const char* id : { "rvShimmer", "rvShimmerPitch" })
+            CHECK(page->controlFor(id)->isEnabled() == (style == tp::ReverbParams::shimmer));
+    }
+}
+
 // ================================================================================================ Fuzz (PLAN 22)
 
 TEST_CASE("Plugin: the Fuzz adds overtones with no latency; switched off it leaves no trace; it works on a mono track")
@@ -2471,10 +2541,11 @@ std::pair<float, float> knobClick(const char* sectionOn, const juce::String& id,
 TEST_CASE("Plugin: knobs that used to click when they jump no longer do")
 {
     // measured before 0.7.0: Delay Drive 0.64, Reverb Character 0.084, Delay output saturation 0.057, Reverb Decay 0.045,
-    // Brightness 0.019
+    // Brightness 0.019; before 0.8.0: Reverb Space 0.01
     struct Knob { const char* on; const char* id; };
     for (const auto knob : { Knob { "delayOn", "dlDrive" }, Knob { "delayOn", "dlOutSat" }, Knob { "reverbOn", "rvCharacter" },
-                             Knob { "reverbOn", "rvDecay" }, Knob { "reverbOn", "rvBrightness" }, Knob { "fuzzOn", "fzMix" } })
+                             Knob { "reverbOn", "rvDecay" }, Knob { "reverbOn", "rvBrightness" }, Knob { "fuzzOn", "fzMix" },
+                             Knob { "reverbOn", "rvSpace" }, Knob { "reverbOn", "rvDistance" }, Knob { "reverbOn", "rvThickness" }, Knob { "delayOn", "dlFlutter" } })
         for (bool up : { true, false })
         {
             const auto [jump, steady] = knobClick(knob.on, knob.id, up);

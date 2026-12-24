@@ -473,3 +473,64 @@ build\Release\tests\tp_plugin_tests.exe "[knobs]" -c rv
 
 The Windows Release build passed 141 engine tests and 65 plugin tests, and the VST3 passed pluginval at strictness 10. Not
 checked: playback in Ableton, and listening with a real guitar.
+
+## 2026-12-24 — Better Reverb and Delay (0.8.0)
+
+Sounds made by code, 48 kHz. Nobody has listened yet.
+
+### Reverb
+
+**Ringing** = how far the single tones of the tail stick out (spread of the spectrum from 300 to 3000 Hz, in dB). Smooth noise, the
+best possible, gives 5.6. **Density** = echo density 50 ms after the note (1 = as dense as noise). Space 50 %.
+
+| Style | Ringing at Character 0 %, old → new | Ringing at Character 20 % (the start value), old → new | Density at Character 20 %, old → new |
+|---|---:|---:|---:|
+| Modern | 18.7 → 7.0 | 8.2 → 6.5 | 0.52 → 0.92 |
+| Plate | 21.5 → 7.1 | 9.5 → 6.8 | 1.01 → 1.02 |
+| Chamber | 20.1 → 7.5 | 8.6 → 6.9 | 0.42 → 0.88 |
+
+**Highs:** how far the measured decay time was from what the controls ask for, at 12 kHz: Modern −25 % → +4 %, Plate −33 % → +5 %,
+Chamber −28 % → +4 % (Space 50 %, Character 20 %). At Space 80 %, Character 0 % it was up to 53 % too short.
+
+**CPU** (Modern, noise, three runs in turns): 4.9 → 3.5 % of one core.
+
+### Vintage style
+
+Space 50 %, Character 20 %, Era Clean, Movement Chorus. Classic is the old Vintage: it measures the same as before.
+
+| Type | Ringing | Density at 50 ms | As dense as noise (0.9) after | CPU |
+|---|---:|---:|---:|---:|
+| Classic (old) | 6.9 | 0.61 | 134 ms | 1.3 % |
+| Hall | 5.7 | 0.53 | 126 ms | 1.9 % |
+| Plate | 6.3 | 0.92 | 60 ms | 1.7 % |
+| Room | 6.1 | 0.86 | 64 ms | 2.2 % |
+
+At Space 25 %: Classic 8.3, Hall 6.9. With Movement Random the new types give 5.9 ... 7.0 at Space 50 and 80 %.
+
+- **Grain** in the tail of a 500 Hz note (sound above 2 kHz against the note): Dark -52 dB, Bright -60 dB, Clean -96 dB. It
+  stays at that distance while the tail dies.
+- **Pitch movement** of a held 1 kHz note (Hall): Chorus 6 cents at Character 20 %, 24 at 100 %; Random 4 and 12.
+- **Decay times** within 12 % of the target from 250 Hz to 4 kHz, for every type and era, at Space 35 and 70 %.
+- **Loudness** within 1.3 dB of Modern (pink noise, Space 50 %, Brightness 60 %).
+- **Jumps**, the loudest sound above 6 kHz: Classic's Space -20 -> -68 dB, Thickness about -40 -> -70 dB or less.
+
+### Delay
+
+| Check | Old | New |
+|---|---:|---:|
+| Clean Digital, 10th repeat at 12 kHz against 1 kHz, time between two samples | −10.7 dB | −1.0 dB |
+| Clean Digital, 10th repeat at 16 kHz | −32.6 dB | −10.8 dB |
+| Flutter 100 %, pitch movement | about 0.05 % (worked out) | 1.0 % (measured) |
+| Flutter 50 % | about 0.01 % (worked out) | 0.25 % (measured) |
+| Diffused style, density of the first repeat | 0.71 | 0.97 |
+| Ambient style, density of the first repeat | 0.52 | 0.82 |
+| CPU, Studio Tape, 2x oversampling | 6.0 % | 3.3 % |
+
+### Knobs that click
+
+Same check as on 2026-12-23. Reverb Space: 0.01 → 0.0009.
+
+### Tests
+
+152 engine tests and 69 plugin tests pass, and pluginval at strictness 10. Three window tests that click with the mouse fail when
+other test windows are open at the same time; alone they pass (5 of 5 runs).

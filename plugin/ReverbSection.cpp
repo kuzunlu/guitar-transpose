@@ -48,7 +48,7 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
     // IDs are saved in Ableton projects. Never rename them; add new ones instead.
     layout.add (toggle ("reverbOn", "Reverb On", false),
                 // new styles go at the end: saved projects store the index
-                choice ("rvStyle", "Reverb Style", { "Modern", "Vintage", "Plate", "Chamber", "Spring", "Shimmer" }, 0),
+                choice ("rvStyle", "Reverb Style", { "Modern", "Vintage", "Plate", "Chamber", "Spring", "Shimmer", "Cloud", "Reverse" }, 0),
                 number ("rvSpace", "Reverb Space", 0.0f, 100.0f, 50.0f, "%"),
                 number ("rvDecay", "Reverb Decay Rate", 25.0f, 400.0f, 100.0f, "%", 100.0f),
                 number ("rvPredelay", "Reverb Predelay", 0.0f, 500.0f, 0.0f, "ms", 60.0f),
@@ -73,7 +73,11 @@ void ReverbSection::addParameters (juce::AudioProcessorValueTreeState::Parameter
                 number ("rvOutputPan", "Reverb Output Pan", -100.0f, 100.0f, 0.0f, "%"),
                 number ("rvShimmer", "Reverb Shimmer", 0.0f, 100.0f, 50.0f, "%", 0.0f, 4),
                 choice ("rvShimmerPitch", "Reverb Shimmer Pitch", pitchChoices, 4, 4),
-                toggle ("rvTrails", "Reverb Trails", false, false, 5));
+                toggle ("rvTrails", "Reverb Trails", false, false, 5),
+                // Vintage style only (0.8.0); older projects load with Classic, Clean, Chorus: outeq::upgradeState
+                choice ("rvVintageType", "Reverb Vintage Type", { "Hall", "Plate", "Room", "Classic" }, tp::ReverbParams::vintageHall, 13),
+                choice ("rvEra", "Reverb Era", { "Dark", "Bright", "Clean" }, tp::ReverbParams::brightEra, 13),
+                choice ("rvMovement", "Reverb Movement", { "Chorus", "Random" }, tp::ReverbParams::chorus, 13));
 
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
     {
@@ -117,6 +121,9 @@ ReverbSection::ReverbSection (juce::AudioProcessorValueTreeState& s) : state (s)
     shimmer = get ("rvShimmer");
     shimmerPitch = get ("rvShimmerPitch");
     trails = get ("rvTrails");
+    vintageType = get ("rvVintageType");
+    era = get ("rvEra");
+    movement = get ("rvMovement");
     for (int b = 0; b < tp::ReverbParams::decayBands; ++b)
         decayBands[(size_t) b] = { get (decayId (b, "On")), get (decayId (b, "Type")), get (decayId (b, "Freq")),
                                    get (decayId (b, "Factor")), get (decayId (b, "Q")), get (decayId (b, "Byp")) };
@@ -180,6 +187,9 @@ tp::ReverbParams ReverbSection::currentParams (double bpm, bool modulated) const
     p.outputPan = v (outputPan) / 100.0f;
     p.shimmerAmount = v (shimmer) / 100.0f;
     p.shimmerPitch = pitches[juce::jlimit (0, 6, (int) v (shimmerPitch))];
+    p.vintageType = (int) v (vintageType);
+    p.era = (int) v (era);
+    p.movement = (int) v (movement);
     for (size_t b = 0; b < decayBands.size(); ++b)
     {
         const auto& d = decayBands[b];

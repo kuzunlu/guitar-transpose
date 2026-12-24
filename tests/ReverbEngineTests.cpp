@@ -7,6 +7,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <cmath>
+#include <complex>
 #include <cstdio>
 
 using namespace tp::test;
@@ -138,9 +139,9 @@ TEST_CASE("Reverb: Mix keeps the dry whole up to 50 % and the reverb whole from 
 
 TEST_CASE("Reverb: the measured decay time per octave follows the target, in every style")
 {
-    const auto style = GENERATE(0, 1, 2, 3, 4, 5);
+    const auto style = GENERATE(0, 1, 2, 3, 4, 5, 6);   // Reverse has its own test: its swell is not a decay
     const auto space = GENERATE(0.2f, 0.5f, 0.8f);
-    const char* names[] = { "Modern", "Vintage", "Plate", "Chamber", "Spring", "Shimmer" };
+    const char* names[] = { "Modern", "Vintage", "Plate", "Chamber", "Spring", "Shimmer", "Cloud" };
     auto p = wetOnly();
     p.style = style;
     p.space = space;
@@ -184,7 +185,7 @@ TEST_CASE("Reverb: Decay Rate EQ and Brightness shape the decay")
 
 TEST_CASE("Reverb: Freeze holds the tail, in every style")
 {
-    const auto style = GENERATE(0, 1, 2, 3, 4, 5);
+    const auto style = GENERATE(0, 1, 2, 3, 4, 5, 6, 7);
     tp::ReverbEngine r;
     r.prepare(fs, 256);
     auto p = wetOnly();
@@ -252,7 +253,7 @@ TEST_CASE("Reverb: stays stable at the extremes, and short and long spaces are a
     std::printf("  extremes: peak %.2f\n", peak);
     CHECK(peak < 20.0);
 
-    for (int style = 0; style < 6; ++style)
+    for (int style = 0; style < tp::ReverbParams::styles; ++style)
     {
         double level[2];
         for (int k = 0; k < 2; ++k)
@@ -466,5 +467,364 @@ TEST_CASE("Reverb Shimmer: the tail climbs by the pitch, and Shimmer 0 does not"
         std::printf("  shimmer %+.0f st at the extremes: %.1f dB, then %.1f dB\n", pitch, toDb(first), toDb(last));
         CHECK(toDb(last / first) < 3.0);   // not growing
         CHECK(toDb(last) < 12.0);
+    }
+}
+
+namespace
+{
+// How much the tones of the tail stick out: the spectrum from 300 to 3000 Hz against its own local mean, as a spread in
+// dB. Smooth noise, the best a tail can be, gives 5.6; a tail of separate ringing tones gives much more.
+double ringing(const tp::ReverbParams& params)
+{
+    const auto ir = impulse(params, 1.0);
+    const double t60 = tp::ReverbEngine::targetDecay(params, 1000.0);
+    constexpr int n = 32768;
+    std::vector<std::complex<double>> a(n);
+    for (int i = 0; i < n; ++i)   // from 0.12 s, with the decay taken out
+        a[static_cast<size_t>(i)] = ir.left[static_cast<size_t>(0.12 * fs) + static_cast<size_t>(i)] * std::pow(10.0, 3.0 * i / fs / t60)
+                                    * (0.5 - 0.5 * std::cos(6.283185307179586 * i / n));
+    for (int i = 1, j = 0; i < n; ++i)   // FFT
+    {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(a[static_cast<size_t>(i)], a[static_cast<size_t>(j)]);
+    }
+    for (int len = 2; len <= n; len *= 2)
+        for (int k = 0; k < len / 2; ++k)
+        {
+            const auto w = std::polar(1.0, -6.283185307179586 * k / len);
+            for (int i = k; i < n; i += len)
+            {
+                const auto u = a[static_cast<size_t>(i)], v = a[static_cast<size_t>(i + len / 2)] * w;
+                a[static_cast<size_t>(i)] = u + v;
+                a[static_cast<size_t>(i + len / 2)] = u - v;
+            }
+        }
+    const int from = static_cast<int>(300.0 * n / fs), to = static_cast<int>(3000.0 * n / fs);
+    std::vector<double> sums { 0.0 };
+    for (int k = 0; k < to + 300; ++k)
+        sums.push_back(sums.back() + std::norm(a[static_cast<size_t>(k)]));
+    double mean = 0.0, square = 0.0;
+    for (int k = from; k < to; ++k)
+    {
+        const int lo = std::max(0, k - 200), hi = k + 200;
+        const double local = (sums[static_cast<size_t>(hi)] - sums[static_cast<size_t>(lo)]) / (hi - lo);
+        const double db = 10.0 * std::log10(std::norm(a[static_cast<size_t>(k)]) / local + 1e-12);
+        mean += db / (to - from);
+        square += db * db / (to - from);
+    }
+    return std::sqrt(square - mean * mean);
+}
+
+double energy(const Signal& x, double fromMs, double toMs)
+{
+    return std::pow(rms(x, static_cast<size_t>(fromMs * 1e-3 * fs), static_cast<size_t>(toMs * 1e-3 * fs)), 2.0);
+}
+} // namespace
+
+TEST_CASE("Reverb: the tail is smooth, not a set of ringing tones")
+{
+    // before 0.8.0, at Space 50 %: Modern 18.7, Plate 21.5, Chamber 20.1, Shimmer 8.6
+    for (int style : { 0, 2, 3, 5, 6 })
+        for (float space : { 0.5f, 0.8f })
+        {
+            auto p = wetOnly();
+            p.style = style;
+            p.space = space;
+            p.shimmerAmount = 0.0f;
+            const double spread = ringing(p);
+            std::printf("  style %d, Space %.0f %%: spread %.1f dB (noise 5.6)\n", style, 100.0 * space, spread);
+            CHECK(spread < 9.0);
+        }
+}
+
+TEST_CASE("Reverb: the highs ring as long as they should")
+{
+    // before 0.8.0 at Space 80 %: 8 kHz 12 to 24 % too short, 12 kHz 33 to 53 %
+    for (int style : { 0, 2, 3, 5, 6 })
+    {
+        auto p = wetOnly();
+        p.style = style;
+        p.space = 0.8f;
+        p.shimmerAmount = 0.0f;
+        const auto ir = impulse(p, 1.0 + 1.0 * tp::ReverbEngine::targetDecay(p, 1000.0));
+        for (double f : { 8000.0, 12000.0 })
+        {
+            const double off = 100.0 * (decayTime(ir, f, 0.5) / tp::ReverbEngine::targetDecay(p, f) - 1.0);
+            std::printf("  style %d, %.0f Hz: %+.0f %%\n", style, f, off);
+            CHECK(std::abs(off) < 18.0);
+        }
+    }
+}
+
+TEST_CASE("Reverb: the tone is even, no style booms or hisses")
+{
+    const auto in = pink(static_cast<int>(fs * 5), 0.3f);
+    for (int style : { 0, 2, 3, 5, 6, 7 })
+    {
+        auto p = wetOnly();
+        p.style = style;
+        p.brightness = 0.6f;   // the shelf on the output is flat here
+        p.shimmerAmount = 0.0f;
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        r.setParams(p);
+        const auto out = run(r, in, in);
+        double lowest = 1e9, highest = -1e9;
+        for (double f : { 80.0, 160.0, 320.0, 640.0, 1280.0 })
+        {
+            auto level = [f](const Signal& x)
+            {
+                tp::detail::Biquad a, b;
+                a.design(tp::detail::Biquad::bandPass, f, 0, 1.4, fs);
+                b = a;
+                double e = 0.0;
+                for (float v : x)
+                    e += std::pow(b.process(a.process(v)), 2.0);
+                return 10.0 * std::log10(e);
+            };
+            const double gain = level(out.left) - level(in);
+            lowest = std::min(lowest, gain);
+            highest = std::max(highest, gain);
+        }
+        std::printf("  style %d: 80 to 1280 Hz within %.1f dB\n", style, highest - lowest);
+        CHECK(highest - lowest < 7.0);
+    }
+}
+
+TEST_CASE("Reverb Vintage: every type and era rings as long as it should")
+{
+    const int type = GENERATE(0, 1, 2, 3), era = GENERATE(0, 1, 2);
+    auto p = wetOnly();
+    p.style = tp::ReverbParams::vintage;
+    p.vintageType = type;
+    p.era = era;
+    p.brightness = 0.6f;
+    for (float space : { 0.35f, 0.7f })
+    {
+        p.space = space;
+        const auto ir = impulse(p, 1.0 + 1.0 * tp::ReverbEngine::targetDecay(p, 125.0));
+        for (double f : { 250.0, 1000.0, 4000.0 })
+        {
+            const double off = 100.0 * (decayTime(ir, f) / tp::ReverbEngine::targetDecay(p, f) - 1.0);
+            std::printf("  type %d, era %d, Space %.0f %%, %.0f Hz: %+.0f %%\n", type, era, 100.0 * space, f, off);
+            CHECK(std::abs(off) < 20.0);
+        }
+    }
+}
+
+TEST_CASE("Reverb Vintage: smooth in every type, with both movements")
+{
+    // Classic, the only Vintage before 0.8.0: 7.3 dB at Space 50 %
+    for (int type : { 0, 1, 2 })
+        for (int movement : { 0, 1 })
+            for (float space : { 0.5f, 0.8f })
+            {
+                auto p = wetOnly();
+                p.style = tp::ReverbParams::vintage;
+                p.vintageType = type;
+                p.movement = movement;
+                p.space = space;
+                const double spread = ringing(p);
+                std::printf("  type %d, movement %d, Space %.0f %%: spread %.1f dB (noise 5.6)\n", type, movement, 100.0 * space, spread);
+                CHECK(spread < 8.0);
+            }
+}
+
+TEST_CASE("Reverb Vintage: each type is about as loud as the other styles, and Freeze holds its tail")
+{
+    const int type = GENERATE(0, 1, 2, 3);
+    const auto in = pink(static_cast<int>(fs * 4), 0.3f);
+    auto level = [&in](const tp::ReverbParams& p)
+    {
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        r.setParams(p);
+        const auto out = run(r, in, in);
+        return toDb(rms(out.left, static_cast<size_t>(fs * 2), out.left.size()));
+    };
+    auto p = wetOnly();
+    p.brightness = 0.6f;
+    const double modern = level(p);
+    p.style = tp::ReverbParams::vintage;
+    p.vintageType = type;
+    const double own = level(p) - modern;
+    std::printf("  type %d: %+.1f dB against Modern\n", type, own);
+    CHECK(std::abs(own) < 3.0);
+
+    tp::ReverbEngine r;
+    r.prepare(fs, 256);
+    r.setParams(p);
+    run(r, in, in);
+    p.freeze = true;
+    r.setParams(p);
+    const Signal silence(static_cast<size_t>(fs * 8), 0.0f);
+    const auto out = run(r, silence, silence);
+    const double first = rms(out.left, static_cast<size_t>(fs * 0.5), static_cast<size_t>(fs * 2.5));
+    const double last = rms(out.left, static_cast<size_t>(fs * 6.0), static_cast<size_t>(fs * 8.0));
+    CHECK(first > 1e-3);
+    CHECK(std::abs(toDb(last / first)) < 3.0);
+}
+
+TEST_CASE("Reverb Vintage Era: Dark has no top, and its grain follows the tail down")
+{
+    // the tail of a 500 Hz note: the note, and the sound above 2 kHz (there is no note there: it is the grain)
+    auto tone = sine(500.0, fs, static_cast<int>(fs), 0.3f);
+    for (int i = 0; i < 4800; ++i)   // soft ends: a hard one is a click with highs of its own
+    {
+        tone[static_cast<size_t>(i)] *= i / 4800.0f;
+        tone[tone.size() - 1 - static_cast<size_t>(i)] *= i / 4800.0f;
+    }
+    tone.resize(static_cast<size_t>(fs * 8), 0.0f);
+    double grain[3][2];
+    for (int era : { 0, 1, 2 })
+    {
+        auto p = wetOnly();
+        p.style = tp::ReverbParams::vintage;
+        p.era = era;
+        p.space = 0.7f;
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        r.setParams(p);
+        const auto out = run(r, tone, tone);
+        auto high = out.left;
+        std::array<tp::detail::Biquad, 4> f;
+        for (auto& q : f)
+            q.design(tp::detail::Biquad::highPass, 2000.0, 0, 0.7071, fs);
+        for (auto& v : high)
+            for (auto& q : f)
+                v = q.process(v);
+        for (int k = 0; k < 2; ++k)
+        {
+            const auto from = static_cast<size_t>(fs * (k == 0 ? 1.5 : 3.0)), to = from + static_cast<size_t>(fs * 0.5);
+            grain[era][k] = toDb(rms(high, from, to) / rms(out.left, from, to));
+        }
+        std::printf("  era %d: grain %.0f dB under the note, 1.5 s later %.0f dB; the end %.0f dB\n", era, -grain[era][0], -grain[era][1],
+                    toDb(rms(out.left, out.left.size() - 4800, out.left.size())));
+    }
+    CHECK(grain[0][0] > grain[1][0] + 5.0);   // Dark: more grain than Bright, Bright more than Clean
+    CHECK(grain[1][0] > grain[2][0] + 20.0);
+    CHECK(grain[0][0] < -45.0);               // but only a little
+    CHECK(std::abs(grain[0][1] - grain[0][0]) < 3.0);
+
+    // the top: 14 kHz against 1 kHz
+    auto top = [](int era)
+    {
+        auto p = wetOnly();
+        p.style = tp::ReverbParams::vintage;
+        p.era = era;
+        const auto ir = impulse(p, 1.0);
+        auto band = [&ir](double hz)
+        {
+            tp::detail::Biquad a, b;
+            a.design(tp::detail::Biquad::bandPass, hz, 0, 2.0, fs);
+            b = a;
+            double e = 0.0;
+            for (float v : ir.left)
+                e += std::pow(b.process(a.process(v)), 2.0);
+            return 10.0 * std::log10(e);
+        };
+        return band(14000.0) - band(1000.0);
+    };
+    CHECK(top(0) < top(2) - 15.0);
+}
+
+TEST_CASE("Reverb Vintage: jumps of Space, Era, Movement and Thickness do not click")
+{
+    const int type = GENERATE(0, 1, 2, 3);
+    // the loudest sound above 6 kHz while a 200 Hz note plays. Classic's Space gave -20 dB before 0.8.0.
+    for (int knob = 0; knob < 4; ++knob)
+    {
+        auto p = wetOnly();
+        p.style = tp::ReverbParams::vintage;
+        p.vintageType = type;
+        p.era = tp::ReverbParams::cleanEra;
+        p.brightness = 0.6f;
+        auto set = [&p, knob](bool second)
+        {
+            if (knob == 0) p.space = second ? 0.8f : 0.3f;
+            if (knob == 1) p.era = second ? tp::ReverbParams::darkEra : tp::ReverbParams::cleanEra;
+            if (knob == 2) p.movement = second ? tp::ReverbParams::random : tp::ReverbParams::chorus;
+            if (knob == 3) p.thickness = second ? 1.0f : 0.0f;
+        };
+        set(false);
+        tp::ReverbEngine r;
+        r.prepare(fs, 256);
+        std::array<tp::detail::Biquad, 4> f;
+        for (auto& q : f)
+            q.design(tp::detail::Biquad::highPass, 6000.0, 0, 0.7071, fs);
+        double worst = 0.0, phase = 0.0;
+        for (int part = 0; part < 7; ++part)   // half a second each; it jumps from the third on
+        {
+            if (part >= 2)
+                set(part % 2 == 0);
+            r.setParams(p);
+            Signal x(static_cast<size_t>(fs * 0.5));
+            for (size_t n = 0; n < x.size(); ++n, phase += 6.283185307179586 * 200.0 / fs)
+                x[n] = static_cast<float>(0.3 * std::sin(phase) * (part == 0 ? static_cast<double>(n) / x.size() : 1.0));
+            const auto out = run(r, x, x);
+            for (float v : out.left)
+            {
+                for (auto& q : f)
+                    v = q.process(v);
+                if (part >= 2)
+                    worst = std::max(worst, static_cast<double>(std::abs(v)));
+            }
+        }
+        std::printf("  type %d, knob %d: %.0f dB\n", type, knob, toDb(worst));
+        CHECK(toDb(worst) < -50.0);
+    }
+}
+
+TEST_CASE("Reverb Plate: the highs arrive before the lows, as in steel")
+{
+    auto p = wetOnly();
+    p.style = tp::ReverbParams::plate;
+    p.thickness = 0.0f;
+    p.distance = 0.0f;
+    const auto ir = impulse(p, 0.5);
+    auto rise = [&](double f)   // when the band has reached a tenth of the energy of its first 60 ms
+    {
+        tp::detail::Biquad a, b;
+        a.design(tp::detail::Biquad::bandPass, f, 0, 1.0, fs);
+        b = a;
+        std::vector<double> sum { 0.0 };
+        for (size_t n = 0; n < static_cast<size_t>(0.06 * fs); ++n)
+            sum.push_back(sum.back() + std::pow(b.process(a.process(ir.left[n])), 2.0));
+        size_t n = 0;
+        while (sum[n] < 0.1 * sum.back())
+            ++n;
+        return 1000.0 * static_cast<double>(n) / fs;
+    };
+    const double low = rise(300.0), high = rise(5000.0);
+    std::printf("  plate: 300 Hz after %.1f ms, 5 kHz after %.1f ms\n", low, high);
+    CHECK(low > high + 5.0);
+}
+
+TEST_CASE("Reverb Cloud swells up slowly; Reverse grows, then stops")
+{
+    auto p = wetOnly();
+    p.style = tp::ReverbParams::cloud;
+    auto ir = impulse(p, 2.0);
+    const double start = energy(ir.left, 0, 50), later = energy(ir.left, 200, 250), end = energy(ir.left, 1500, 1550);
+    std::printf("  cloud: %.0f dB at the start, %.0f dB after 200 ms, %.0f dB after 1.5 s\n", 10 * std::log10(start), 10 * std::log10(later), 10 * std::log10(end));
+    CHECK(later > 10.0 * start);
+    CHECK(end < 0.1 * later);
+
+    p.style = tp::ReverbParams::reverse;
+    for (float rate : { 1.0f, 2.0f })   // Decay makes the swell longer
+    {
+        p.decayRate = rate;
+        ir = impulse(p, 2.5);
+        const double length = 150.0 * std::sqrt(8.0) * rate;
+        const double first = energy(ir.left, 0.2 * length, 0.3 * length), top = energy(ir.left, 0.9 * length, 1.0 * length);
+        const double after = energy(ir.left, length + 200.0, length + 250.0);
+        std::printf("  reverse %.0f ms: %.0f dB early, %.0f dB at the top, %.0f dB 200 ms after\n", length, 10 * std::log10(first),
+                    10 * std::log10(top), 10 * std::log10(after));
+        CHECK(top > 30.0 * first);
+        CHECK(after < 0.001 * top);
     }
 }

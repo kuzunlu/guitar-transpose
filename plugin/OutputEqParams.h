@@ -17,7 +17,8 @@ juce::String onId (const juce::String& prefix);                             // t
 // Until 0.5.1 the Reverb had a Post EQ ("rvEq3Gain"); it became the Reverb's EQ ("rvOq3Gain"), with the same types,
 // ranges and placements in the same order. upgradeId renames one ID (others come back as they are); upgradeState
 // renames a saved state's settings, slot targets and modulation, and gives the old cuts the plain-cut Q they had.
-// upgradeState also moves the Delay's filters into its EQ when "Filters after" (gone in 0.5.2) was on.
+// upgradeState also moves the Delay's filters into its EQ when "Filters after" (gone in 0.5.2) was on, and gives a
+// Vintage reverb from before 0.8.0 the settings that keep its sound.
 juce::String upgradeId (const juce::String& id);
 void upgradeState (juce::ValueTree& state);
 void upgradeSection (juce::XmlElement& sectionPreset);   // the same for a section preset file (Param elements)

@@ -692,8 +692,8 @@ These are the controls that give a style its sound. Choosing a style sets them; 
 | **Oversampling** | Off, 2x, 4x, 8x. Only matters with hard drive: it stops harsh, out-of-tune overtones. Costs CPU; leave it off unless you hear harshness. |
 | **Low cut** | Takes lows off every repeat: the repeats get thinner as they go. Keeps the low end clean. |
 | **High cut** | Takes highs off every repeat: the repeats get darker, like analog and tape echoes. Keeps the echoes behind your playing. |
-| **Flutter** | Fast, small, random pitch wobble (tape flutter). |
-| **Diffusion / Diff. size** | Blurs each echo. Short times turn into a room, long times into a plate or hall. Size: small = subtle, large = more like a reverb. Too much rings metallic. |
+| **Flutter** | Fast, small pitch wobble, as from the turning parts of a tape machine. 30-40 %: a normal old machine. 50 %: a worn one. 100 %: broken. |
+| **Diffusion / Diff. size** | Blurs each echo. Short times turn into a room, long times into a plate or hall. Size: small = subtle, large = more like a reverb. |
 | **Wobble / Wobble rate / Wobble shape** | Slow pitch movement, like the "wow" of a tape machine: how deep, how fast, and the shape (triangle, sine, square, smooth random, random steps). A lot of it mangles the sound on purpose. |
 | **Spread** | Left: each line wobbles at its own speed. Right: the same speed but opposite (left goes up while right goes down): a chorus. |
 | **Wobble repeats** | The wobble is in the loop: it builds up on every repeat. |
@@ -861,8 +861,8 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 1. **The header row**: on/off, Style, Freeze, Auto Gate, Trails, Presets, Piano, EQ, View.
 2. **The view**: how long the reverb rings at each pitch, the Decay Rate EQ, and the live spectrum.
 3. **The EQ button**: shows the reverb's EQ in place of the view.
-4. **The controls** are arranged in rows. They cover the room (Space, Decay, Predelay), the sound (Character ... Width), mix and
-   dynamics (Mix, Ducking, Gate), and levels.
+4. **The controls** are arranged in rows. They cover the room (Space, Decay, Predelay), the sound (Character ... Width), the
+   Vintage style (Type, Era, Movement), mix and dynamics (Mix, Ducking, Gate), and levels.
 
 ### How a reverb works
 
@@ -903,11 +903,30 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 | Style | What it sounds like | Good for |
 |---|---|---|
 | **Modern** | Natural, realistic rooms and halls, from a small ambience to a cathedral. | Anything; the safe choice. |
-| **Vintage** | The early digital reverbs: always moving a little, strongest in big spaces with long decays. | Lush, 80s-style leads and clean parts. |
-| **Plate** | A metal plate reverb: dense from the first moment, bright and slightly metallic. | A classic studio sound on guitar and vocals. |
+| **Vintage** | The early digital reverbs: always moving, lush and wide. Choose its **Type**, **Era** and **Movement** (see [below](#the-vintage-style)). | Lush, 80s-style leads and clean parts. |
+| **Plate** | A metal plate reverb: dense from the first moment and bright. As in real steel, the highs arrive just before the lows. | A classic studio sound on guitar and vocals. |
 | **Chamber** | A hard-walled echo chamber: dense and smooth, with strong early reflections. | Warm, vintage depth. |
 | **Spring** | The spring tank of a guitar amp: every pick comes back as a "drip" (a chirp). Distance softens it. | Surf, rockabilly, clean amp tones. |
 | **Shimmer** | A big hall whose tail climbs in pitch, an octave or more. | Ambient pads and swells. |
+| **Cloud** | A huge, soft space that swells up slowly behind your guitar. It always rings long. | Ambient playing, slow chords, a bed behind a lead. |
+| **Reverse** | Every note swells up, then stops, like a recording played backwards. **Space** and **Decay** set how long the swell is, from 0.06 to 2 seconds. | Dreamy leads, walls of fuzz, intros. |
+
+### The Vintage style
+
+The first digital reverbs could not copy a real room. Their makers sent the sound round a loop of moving delays
+instead. The result was not real, but it was beautiful: soft, wide and always moving. **Type**, **Era** and
+**Movement** work only in this style; in the other styles they are gray.
+
+| Control | Choices |
+|---|---|
+| **Type** | **Hall**: big and lush; it opens slowly behind the note. **Plate**: dense from the first moment, no reflections. **Room**: strong reflections and a shorter tail. **Classic**: the only Vintage of versions before 0.8. |
+| **Era** | The sound of the machine. **Dark**: the first machines. Warm, nothing above 8.5 kHz, the lows ring longer and the tail has a little grain. **Bright**: the next machines. Open, up to 14.5 kHz, slightly rough. **Clean**: today, full highs and no grain. |
+| **Movement** | **Chorus**: even waves, a sweet swirl. **Random**: no pattern, and the pitch stays calmer. Good for held chords and long notes. **Character** sets how much movement there is. |
+
+**Where to start:** Hall, Bright and Chorus for 80s clean parts. Hall, Dark and Random when the reverb must stay behind
+a lead. For more swirl, turn **Character** up to 40-60 %.
+
+Projects from before 0.8 that use Vintage open with Classic, Clean and Chorus.
 
 ### The controls
 
@@ -924,7 +943,7 @@ seconds. This tab gives you any room, from a tiny ambience to a cathedral, plus 
 
 | Control | What it does |
 |---|---|
-| **Character** | 0 %: clean and still. 50 %: some movement and stronger early reflections. 100 %: lush and chorus-like. |
+| **Character** | 0 %: clean, with no movement you can hear. 50 %: some movement and stronger early reflections. 100 %: lush and chorus-like. |
 | **Thickness** | Low: airy and sparse, you can hear single reflections. High: dense and thick, with a little saturation. |
 | **Distance** | How far your guitar is from you in the room. Close: clear early reflections, the room feels near. Far: the reverb builds up slowly and the tail is softer. |
 | **Brightness** | How fast the highs die out. Low: dark and warm, the reverb stays behind your playing. High: bright and open. |
@@ -1004,6 +1023,11 @@ sounds like that room, including the Decay Rate EQ and the EQ. They stay normal 
 | **Surf** | Spring, Space 35-45, Mix 30-40 %, Distance low for more drip. |
 | **Big lead that stays clear** | Modern, Space 60-70, Predelay 1/16 synced, Ducking 40 %, Mix 25 %. |
 | **Ambient pad** | Shimmer, Space 80+, Shimmer 40-60 %, Shim. pitch +12, Mix 40 %, Freeze to hold a chord. |
+| **80s clean** | Vintage, Hall, Bright, Chorus, Space 70-80, Character 50 %, Predelay 20 ms, Mix 30 %. |
+| **Dark hall behind a lead** | Vintage, Hall, Dark, Random, Space 65, Character 40 %, Predelay 30 ms, Mix 25-30 %. |
+| **Slow cloud** | Cloud, Space 60, Mix 45 %, Brightness 50, Ducking 25 %. |
+| **Reverse lead** | Reverse, Space 55, Mix 50 %. Play long notes and leave gaps. |
+| **Backwards fuzz wall** | Fuzz on (Warmth 60 %, Clarity 60 %), Reverse, Space 45, Mix 65 %. |
 | **Tight rhythm** | Chamber, Space 30, Auto Gate on, Gate hold 1/8 synced. |
 
 ---

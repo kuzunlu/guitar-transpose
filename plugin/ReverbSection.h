@@ -64,7 +64,8 @@ private:
                        *predelayOffset = nullptr, *character = nullptr, *thickness = nullptr, *distance = nullptr,
                        *brightness = nullptr, *width = nullptr, *mix = nullptr, *freeze = nullptr, *ducking = nullptr,
                        *gate = nullptr, *gateHold = nullptr, *gateSync = nullptr, *inputDb = nullptr, *inputPan = nullptr,
-                       *outputDb = nullptr, *outputPan = nullptr, *shimmer = nullptr, *shimmerPitch = nullptr, *trails = nullptr;
+                       *outputDb = nullptr, *outputPan = nullptr, *shimmer = nullptr, *shimmerPitch = nullptr, *trails = nullptr,
+                       *vintageType = nullptr, *era = nullptr, *movement = nullptr;
     struct DecayPtrs { std::atomic<float>*on, *type, *freq, *factor, *q, *byp; };
     std::array<DecayPtrs, tp::ReverbParams::decayBands> decayBands {};
 };

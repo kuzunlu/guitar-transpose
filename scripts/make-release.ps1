@@ -63,6 +63,19 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 - 2 takes (double) is the main feature. 4 takes (quad) is **beta**: it can still sound a bit phasey.
 - **Doubler mode = Studio** (for recorded tracks): listens ahead to find every pick, lets takes come early as well as late, and gives the copies new overtone detail. It adds about 0.7 s of delay, which Ableton makes up for on playback. Live mode adds only 12 samples.
 
+**New in 0.8.0:** a much better Reverb and a cleaner Delay.
+- **Reverb:** a new core for Modern, Plate, Chamber and Shimmer. The tail is smoother and less metallic, it gets dense faster, and the highs ring as long as they should. It also uses less CPU.
+- **Plate:** the highs now arrive just before the lows, as in real steel.
+- **A new Vintage style**, in the spirit of the early digital reverbs. Choose a **Type** (Hall, Plate, Room, or Classic, the old one), an **Era** (Dark and a little grainy, Bright and slightly rough, or Clean) and a **Movement** (an even Chorus, or Random).
+- **Two new reverb styles:** **Cloud**, a huge, soft space that swells up slowly, and **Reverse**, where every note swells up and then stops.
+- **Delay:** clean echoes keep their highs, repeat after repeat. Before, they got darker every time, even in the Clean Digital style.
+- **Delay, tape styles:** **Flutter** now works as it should. Before, you could hardly hear it at any setting.
+- **Delay:** Diffusion is smoother, and the delay uses about half the CPU with oversampling on.
+- 6 new factory presets: Dark Old Hall, Digital Plate Lead, Grainy Room, Cloud Swell, Reverse Swell and Fuzz in Reverse. Vintage Hall uses the new Hall.
+- Moving the reverb's Space or Thickness knob fast no longer clicks.
+- Fixed: the Shimmer controls could stay gray after you chose the Shimmer style.
+- Projects saved before keep all their settings, but the Reverb and the tape styles of the Delay sound a little different. Projects with the Vintage reverb open with Type Classic and keep that sound.
+
 **New in 0.7.0:** a warm **Fuzz** pedal, and cleaner older sections.
 - **Fuzz** (between Transpose and the Doubler, on its own tab), with four voices: Velvet, Wool, Rasp and Octave. It adds no delay.
   - **Warmth** sets how much even overtone there is, and keeps that share whether you play loud or soft. **Bloom** lets it grow while a note rings.
@@ -142,7 +155,7 @@ It installs the VST3 into `C:\Program Files\Common Files\VST3\` and the standalo
 
 **New in 0.2.0:** three more reverb styles (Chamber, Spring, Shimmer), a resizable window (drag the corner, Size menu, fit to screen), an output meter, a soft Bypass (also Ableton's on/off), click-and-hold Freeze, room shortcuts on Space, per-band EQ bypass and multi-select, typed values ("1k", "A4", "2x"), Ctrl+click reset and Shift for fine moves, a default preset, preset details, a preset folder choice and MIDI program changes. Fixed: marking a favourite preset could forget the saved MIDI Learn links.
 
-**Reverb** (Reverb tab, after the Doubler): a full studio reverb. Six styles (Modern rooms, Vintage digital, Plate, Chamber, Spring with its "drip", Shimmer whose tail climbs in pitch), one Space knob from a small room to a cathedral, Decay Rate, Predelay (also tempo-synced), Character, Thickness, Distance, Brightness, Width, Ducking, Auto Gate and Freeze. A 6-band **Decay Rate EQ** sets how long each frequency rings, a 6-band **Post EQ** (cuts up to 96 dB/oct, each band on stereo, left, right, mid or side) shapes the tone. The view shows the spectrum (Post or Pre+Post), the decay time per frequency and both EQs: drag the dots, mouse wheel for width, double-click to add, right-click for more. **Drop an impulse response (WAV/AIFF) on the window** to set the reverb from a real room.
+**Reverb** (Reverb tab, after the Doubler): a full studio reverb. Eight styles (Modern rooms, Vintage digital in four types, Plate, Chamber, Spring with its "drip", Shimmer whose tail climbs in pitch, Cloud, Reverse), one Space knob from a small room to a cathedral, Decay Rate, Predelay (also tempo-synced), Character, Thickness, Distance, Brightness, Width, Ducking, Auto Gate and Freeze. A 6-band **Decay Rate EQ** sets how long each frequency rings, a 6-band **Post EQ** (cuts up to 96 dB/oct, each band on stereo, left, right, mid or side) shapes the tone. The view shows the spectrum (Post or Pre+Post), the decay time per frequency and both EQs: drag the dots, mouse wheel for width, double-click to add, right-click for more. **Drop an impulse response (WAV/AIFF) on the window** to set the reverb from a real room.
 
 **In the header:** presets (search, favourites, tags, author and description, default preset, MIDI program changes; factory presets appear in Documents\Kursat\Guitar Tools\Presets the first time you open the list), Undo/Redo, A/B/Copy, **MIDI Learn** (send MIDI to this track: on a MIDI track set MIDI To = this track, Guitar Tools), Bypass and Size.
 

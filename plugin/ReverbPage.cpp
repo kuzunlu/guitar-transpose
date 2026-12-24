@@ -37,14 +37,16 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     style.addItemList (state.getParameter ("rvStyle")->getAllValueStrings(), 1);
     style.setTooltip ("Style\n"
                       "Modern: natural, realistic rooms and halls, from a small ambience to a cathedral.\n"
-                      "Vintage: the early digital reverbs, always moving a little, strongest in big spaces and long decays.\n"
+                      "Vintage: the early digital reverbs, always moving, lush and wide. Set it with Type, Era and Movement.\n"
                       "Plate: a vintage plate, fast and dense from the first moment, bright and slightly metallic.\n"
                       "Chamber: a hard-walled echo chamber, dense and smooth, with strong early reflections.\n"
                       "Spring: the spring tank of a guitar amp. Every pick comes back as a chirp (\"drip\"). Distance softens it.\n"
-                      "Shimmer: a big hall whose tail climbs in pitch. Set it with Shimmer and Shim. pitch.");
+                      "Shimmer: a big hall whose tail climbs in pitch. Set it with Shimmer and Shim. pitch.\n"
+                      "Cloud: a huge, soft space that swells up slowly behind the guitar. Always long.\n"
+                      "Reverse: every note swells up and then stops. Space and Decay set how long the swell is.");
     styleComboAttachment = std::make_unique<ComboAttachment> (state, "rvStyle", style);
     addAndMakeVisible (style);
-    styleAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvStyle"), [this] (float) { updateStyleButtons(); });
+    styleAttachment = std::make_unique<juce::ParameterAttachment> (*state.getParameter ("rvStyle"), [this] (float v) { updateStyleControls ((int) v); });
 
     gt::setUpEqButton (eqButton, "reverb", [this] (bool on) { showOutputEq (on); });
     addAndMakeVisible (eqButton);
@@ -82,7 +84,7 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     analyzerAttachment->sendInitialUpdate();
     addAndMakeVisible (analyzer);
 
-    // four columns, five rows each
+    // groups of knobs that sit side by side
     addSlider ("rvSpace", "Space", "Space\nThe size of the room and how long it rings, together: from a small ambience (0.2 s) "
                                    "to a cathedral (10 s). The view shows the decay time it gives.");
     addSlider ("rvDecay", "Decay", "Decay Rate\nMakes the reverb ring shorter or longer than Space sets: 25 % ... 400 %.");
@@ -90,6 +92,7 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     addCombo ("rvPredelaySync", "Pre sync", syncItems, "Predelay sync\nLocks the predelay to the song tempo. Off = the Predelay time in ms.");
     addSlider ("rvPredelayOffset", "Pre offset", "Predelay offset\nScales the synced predelay: 150 % = dotted, 67 % = triplet.");
 
+    group = 1;
     addSlider ("rvCharacter", "Character", "Character\n0 %: clean and still. 50 %: some movement, stronger early reflections. "
                                            "100 %: lush, chorus-like.");
     addSlider ("rvThickness", "Thickness", "Thickness\nLow: airy and sparse. High: dense, with a little saturation.");
@@ -99,6 +102,16 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     addSlider ("rvWidth", "Width", "Stereo Width\n0 %: mono. 50 %: both sides hear both inputs. 100 %: left and right stay apart. "
                                    "Above 100 %: extra wide.");
 
+    group = 2;
+    auto items = [&state] (const char* id) { return state.getParameter (id)->getAllValueStrings(); };
+    vintageRows[0] = &addCombo ("rvVintageType", "Type", items ("rvVintageType"),
+                                "Type (Vintage style)\nHall: big and lush, it opens slowly. Plate: dense from the first moment. Room: strong "
+                                "reflections and a shorter tail. Classic: the only Vintage of versions before 0.8.");
+    vintageRows[1] = &addCombo ("rvEra", "Era", items ("rvEra"),
+                                "Era (Vintage style)\nDark: the first machines, warm, no highs above 8.5 kHz, a little grain in the tail. "
+                                "Bright: the next ones, open and slightly rough. Clean: today, no grain.");
+
+    group = 3;
     addSlider ("rvMix", "Mix", "Mix\nHow much reverb against the dry guitar. 100 % when the plugin sits on a send track.");
     addSlider ("rvDucking", "Ducking", "Ducking\nThe reverb gets quieter while you play and blooms in the gaps, so fast parts "
                                        "stay clear. Up to 24 dB.");
@@ -107,6 +120,7 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     shimmerRow = &addSlider ("rvShimmer", "Shimmer", "Shimmer (Shimmer style)\nHow much of the tail is pitched and fed back in, "
                                                      "so it climbs higher and higher.");
 
+    group = 4;
     auto& input = addSlider ("rvInput", "Input", "Input level\nThe level going into the reverb section. Alt+drag: the Output "
                                                  "moves the other way, so the loudness stays.");
     addSlider ("rvInputPan", "Input pan", "Input pan\nLeft/right balance going into the reverb section.");
@@ -118,6 +132,9 @@ ReverbPage::ReverbPage (TransposeProcessor& p)
     pitchRow = &addCombo ("rvShimmerPitch", "Shim. pitch", state.getParameter ("rvShimmerPitch")->getAllValueStrings(),
                           "Shimmer pitch (Shimmer style)\nHow far the tail is pitched on every pass, in semitones. "
                           "+12 = an octave up, +7 = a fifth.");
+    vintageRows[2] = &addCombo ("rvMovement", "Movement", items ("rvMovement"),
+                                "Movement (Vintage style)\nChorus: even waves, a sweet swirl. Random: no pattern, the pitch stays "
+                                "calmer; good for piano-like chords and long notes. Character sets how much.");
 
     styleAttachment->sendInitialUpdate();
     addAndMakeVisible (meter);
@@ -173,6 +190,7 @@ void ReverbPage::mouseDown (const juce::MouseEvent& e)
 ReverbPage::Row& ReverbPage::addSlider (const juce::String& id, const juce::String& name, const juce::String& tip)
 {
     auto& row = *rows.emplace_back (std::make_unique<Row>());
+    row.group = group;
     row.label.setText (name, juce::dontSendNotification);
     row.label.setColour (juce::Label::textColourId, theme::textDim);
     row.label.setTooltip (tip);
@@ -195,6 +213,8 @@ ReverbPage::Row& ReverbPage::addCombo (const juce::String& id, const juce::Strin
 {
     auto& row = *rows.emplace_back (std::make_unique<Row>());
     row.isCombo = true;
+    row.id = id;
+    row.group = group;
     row.label.setText (name, juce::dontSendNotification);
     row.label.setColour (juce::Label::textColourId, theme::textDim);
     row.label.setTooltip (tip);
@@ -214,15 +234,21 @@ juce::ToggleButton& ReverbPage::addToggle (juce::ToggleButton& b, const juce::St
     return b;
 }
 
-void ReverbPage::updateStyleButtons()
+// style: from the change itself; the stored value may still be the old one
+void ReverbPage::updateStyleControls (int newStyle)
 {
     // the Shimmer controls only work in the Shimmer style
-    const bool shimmer = (int) proc.state().getRawParameterValue ("rvStyle")->load() == tp::ReverbParams::shimmer;
+    const bool shimmer = newStyle == tp::ReverbParams::shimmer, vintage = newStyle == tp::ReverbParams::vintage;
     for (auto* row : { shimmerRow, pitchRow })
     {
         row->slider.setEnabled (shimmer);
         row->combo.setEnabled (shimmer);
         row->label.setAlpha (shimmer ? 1.0f : 0.45f);
+    }
+    for (auto* row : vintageRows)   // and these only in Vintage
+    {
+        row->combo.setEnabled (vintage);
+        row->label.setAlpha (vintage ? 1.0f : 0.45f);
     }
     repaint();
 }
@@ -278,12 +304,11 @@ void ReverbPage::resized()
     analyzer.setBounds (r.getRight() - 196, r.getY() + 6, 150, 24);
     meter.setBounds (r.getRight() - 330, r.getY() + 8, 124, 20);
 
-    const int perColumn = 5;   // a group of five: what used to be one column
     std::vector<knobs::Item> items;
-    for (int i = 0; i < (int) rows.size(); ++i)
-        if (auto* row = rows[(size_t) i].get())
+    for (auto& row : rows)
+        if (row != nullptr)
             items.push_back ({ &row->label, row->isCombo ? (juce::Component*) &row->combo : &row->slider,
-                               row->isCombo ? knobs::Item::combo : knobs::Item::knob, i / perColumn });
+                               row->isCombo ? knobs::Item::combo : knobs::Item::knob, row->group });
     knobs::layout (items, controls);
     overlay.setBounds (getLocalBounds());
     overlay.toFront (false);

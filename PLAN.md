@@ -1,9 +1,9 @@
 # Guitar Transpose Plugin — Master Plan
 
-Originally written 2026-11-12. Status updated 2026-12-23.
+Originally written 2026-11-12. Status updated 2026-12-24.
 
 Guitar Tools now builds as a Windows VST3 and standalone app. The eight effects are implemented in C++.
-Version 0.7.0 adds the Fuzz (section 22). Version 0.6.3 covered the editor, live bend and vibrato tracking, and the Doubler's pick response.
+Version 0.8.0 rebuilds the Reverb's network, gives Vintage new types, eras and movements, and cleans up the Delay (section 23). Version 0.7.0 added the Fuzz (section 22). Version 0.6.3 covered the editor, live bend and vibrato tracking, and the Doubler's pick response.
 See the [README](README.md) for builds, the [manual](docs/MANUAL.md) for controls, and
 [decisions](docs/DECISIONS.md) and [results](docs/RESULTS.md) for implementation changes and measurements.
 
@@ -1666,3 +1666,47 @@ dB for each dB the playing is under -12 dBFS. Gate: listens to the guitar before
 2.5 kHz, 24 dB/oct low-pass at 5 kHz.
 
 Tests: `tests/FuzzTests.cpp` and "Fuzz" in `tests/PluginTests.cpp`. Numbers: RESULTS, 2026-12-23.
+
+---
+
+## 23. Better Reverb and Delay (user request 2026-12-24)  **[BUILT AND TESTED 2026-12-24 — released in v0.8.0, not yet heard on a guitar]**
+
+User: "improve this plugin overall especially reverb and delay should be able to match high quality plugins today on the
+market". The features were already there (sections 17 and 18), so this is about the sound. Method: measure first, then fix
+what the numbers show. Numbers: RESULTS, 2026-12-24.
+
+**Reverb: a new network** (`core/src/ReverbNetwork.h`) for Modern, Plate, Chamber, Shimmer and the two new styles:
+- 16 lines per side (was 8), longer in small rooms, each with an allpass of 0.37 x its length. More sound held in the lines =
+  more single tones per Hz = less ringing.
+- All lengths always move a little at random (0.25 ms). Character adds to it.
+- Hadamard matrix with its rows shuffled and some signs turned. The plain matrix has 8 of its 16 eigenvalues at angle 0, so 8
+  resonances fall together at 0 Hz and the tail booms.
+- Reads between samples with 8 points (`core/src/SincRead.h`, Kaiser window, beta 7.5, scaled so no frequency is ever louder
+  than 1). The old cubic read lost 1 dB per trip at 12 kHz.
+- 24 early reflections per side (was 10), closer and closer together, the later ones darker, blurred by three allpasses.
+  Their signs balance, so deep sound does not add up. A 30 Hz high-pass in front of the network.
+- Values of all lines side by side in memory, so the compiler works on several at once.
+
+**Plate:** 40 first-order allpasses (800 Hz) hold the lows back by up to 16 ms, as bending waves in steel do.
+**Cloud (style 6):** four long allpasses (41 ... 140 ms) in front of the network, decay x 2, more movement.
+**Reverse (style 7):** 56 echoes that rise by 34 dB over 150 ms x 8^Space x Decay (60 ms ... 2 s), then a short tail.
+
+**Delay:** the 8-point read everywhere (also in the pitch shifter); Flutter now has a real size (1 % of pitch at 100 %; it was
+about 0.05 %) from two turning parts (5.3 and 9.1 Hz) and a random part, the same at every sample rate; six blur stages (was
+four); the oversampling filters work four values at a time (`core/src/Simd.h`; the Compressor uses them too).
+
+**Vintage, new** (user 2026-12-24: "yes build the new vintage style", after asking what makes Valhalla VintageVerb special;
+our own design): `core/src/VintageRing.h`.
+- One ring per side: 8 stages of moving delay, loop EQ, moving allpass, still allpass (its sign turned round). One stage turns
+  the sound round, so there is no resonance at 0 Hz. Sound goes in at every stage; two listening places in every delay.
+- Type (`rvVintageType`): Hall (1.2 s of ring at size 1, opens slowly), Plate (0.42 s, dense), Room (0.46 s, strong early
+  reflections, decay x 0.7), Classic (the figure-eight tank from before, unchanged).
+- Era (`rvEra`), for every type: a gain-ranging converter (`OldConverter`) after the reverb. Dark: 36 dB/oct at 8.5 kHz, 128 steps,
+  highs die faster, lows 15 % longer. Bright: 14.5 kHz, 512 steps, highs last longer. Clean: none. The facts behind it: the first
+  studio hall machines ran at about 20 kHz with 12-bit converters, the next at about 34 kHz. More grain than those had, on purpose.
+- Movement (`rvMovement`): Chorus (a wave per stage, 0.5 ... 1.1 Hz, the allpass a quarter wave behind its delay) or Random (smooth
+  steps to random places, 1.6 x wider). Character sets the depth: 0.45 ... 2.95 ms.
+- Old projects with Vintage load as Classic, Clean, Chorus (`outeq::upgradeState`).
+
+Not done, ideas for later: the analog-pedal styles do not get darker with longer times, as real ones do; the Spring style still
+uses its old network.

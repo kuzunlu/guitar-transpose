@@ -1,6 +1,8 @@
 #pragma once
 
-// A circular buffer with cubic reads, and a pitch shifter built on it. Internal to tp_core.
+// A circular buffer that can be read between its samples, and a pitch shifter built on it. Internal to tp_core.
+
+#include "SincRead.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +19,7 @@ struct Tape
 
     void allocate(int n)
     {
-        size = std::max(n, 8);
+        size = std::max(n, 16);
         buf.assign(static_cast<size_t>(size), 0.0f);
         w = 0;
     }
@@ -35,11 +37,27 @@ struct Tape
             i += size;
         return buf[static_cast<size_t>(i)];
     }
-    float read(double k) const   // cubic (Catmull-Rom)
+    // Between the samples: 8 points, so a loop keeps its highs; closer than 5 samples only cubic (Catmull-Rom).
+    float read(double k) const
     {
-        k = std::clamp(k, 2.0, size - 3.0);
+        k = std::clamp(k, 2.0, size - 6.0);
         const int i = static_cast<int>(k);
         const float t = static_cast<float>(k - i);
+        if (i >= 5)
+        {
+            float around[SincTable::points];
+            int first = w - i - 4;
+            if (first < 0)
+                first += size;
+            const float* x = buf.data() + first;
+            if (first + SincTable::points > size)   // round the corner
+            {
+                for (int n = 0; n < SincTable::points; ++n)
+                    around[n] = at(i + 4 - n);
+                x = around;
+            }
+            return SincTable::get().read(x, 1.0f - t);
+        }
         const float ym1 = at(i - 1), y0 = at(i), y1 = at(i + 1), y2 = at(i + 2);
         const float c1 = 0.5f * (y1 - ym1);
         const float c2 = ym1 - 2.5f * y0 + 2.0f * y1 - 0.5f * y2;

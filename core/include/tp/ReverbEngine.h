@@ -26,9 +26,14 @@ struct DecayBand
 // Reverb parameters (PLAN.md section 17). The feature set of FabFilter Pro-R 2 and more, our own sound.
 struct ReverbParams
 {
-    // Modern, Vintage and Plate as in Pro-R 2; Chamber, Spring and Shimmer are extra.
-    enum Style { modern = 0, vintage, plate, chamber, spring, shimmer };
+    // Modern, Vintage and Plate as in Pro-R 2; the others are extra.
+    enum Style { modern = 0, vintage, plate, chamber, spring, shimmer, cloud, reverse };
+    static constexpr int styles = 8;
     static constexpr int decayBands = 6;
+    // Vintage style: hall, plate and room run on a ring of moving delays; classic is the only Vintage until 0.8.0.
+    enum VintageType { vintageHall = 0, vintagePlate, vintageRoom, vintageClassic };
+    enum Era { darkEra = 0, brightEra, cleanEra };       // the converters of the first machines, of the next ones, none
+    enum Movement { chorus = 0, random };
 
     int style = modern;
     float space = 0.5f;        // 0 ... 1: small ambience (0.2 s) ... cathedral (10 s), room size and decay together
@@ -49,13 +54,14 @@ struct ReverbParams
     float outputDb = 0.0f, outputPan = 0.0f;   // after the section
     float shimmerAmount = 0.5f;   // Shimmer style: 0 ... 1, how much of the tail is pitched on every pass
     float shimmerPitch = 12.0f;   // Shimmer style: semitones, -12 ... +24
+    int vintageType = vintageHall, era = brightEra, movement = chorus;   // Vintage style only
     OutputEq::Bands outputEq {};  // the EQ on the reverb sound only (never the dry), before Ducking and Width
 
     bool operator==(const ReverbParams&) const = default;
 };
 
-// Algorithmic reverb. Stereo in, stereo out, no latency. Two feedback delay networks of 8 lines (one per side);
-// Vintage uses a figure-eight tank, Spring two springs per side. Every loop has a 10-band octave EQ, set from the
+// Algorithmic reverb. Stereo in, stereo out, no latency. Two feedback delay networks of 16 lines (one per side);
+// Vintage uses a ring of 8 stages per side (its type Classic a figure-eight tank), Spring two springs per side. Every loop has a 10-band octave EQ, set from the
 // target decay time per frequency.
 class ReverbEngine
 {
@@ -77,6 +83,8 @@ public:
 
     // The decay time the engine aims for at a frequency, in seconds (for the display and the tests).
     static double targetDecay(const ReverbParams& params, double freq);
+    // Reverse: how long a note swells up before the short tail, in seconds; 0 in the other styles.
+    static double swellSeconds(const ReverbParams& params);
 
 private:
     struct Impl;

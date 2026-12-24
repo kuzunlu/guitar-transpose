@@ -19,6 +19,15 @@ public:
     void visibilityChanged() override;   // JUCE tells only this page, not its views, when the tab is shown
     void mouseDown (const juce::MouseEvent& e) override;   // from the controls' names
 
+    // The knob or choice box of a setting, nullptr if it is not here (for the tests).
+    juce::Component* controlFor (const juce::String& id)
+    {
+        for (auto& row : rows)
+            if (row->id == id)
+                return row->isCombo ? (juce::Component*) &row->combo : &row->slider;
+        return nullptr;
+    }
+
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -32,6 +41,7 @@ private:
         std::unique_ptr<SliderAttachment> sliderAttachment;
         std::unique_ptr<ComboAttachment> comboAttachment;
         bool isCombo = false;
+        int group = 0;   // of the layout
         juce::String id;
     };
 
@@ -52,7 +62,7 @@ private:
     Row& addSlider (const juce::String& id, const juce::String& name, const juce::String& tip);
     Row& addCombo (const juce::String& id, const juce::String& name, const juce::StringArray& items, const juce::String& tip);
     juce::ToggleButton& addToggle (juce::ToggleButton& b, const juce::String& id, const juce::String& tip);
-    void updateStyleButtons();
+    void updateStyleControls (int newStyle);
     void link (juce::Slider& moved, const juce::String& otherId);
 
     TransposeProcessor& proc;
@@ -69,6 +79,8 @@ private:
     std::unique_ptr<ComboAttachment> styleComboAttachment;
     Row* shimmerRow = nullptr;
     Row* pitchRow = nullptr;
+    std::array<Row*, 3> vintageRows {};   // Type, Era, Movement
+    int group = 0;                        // of the rows added next
     juce::TextButton eqButton { "EQ" };
     gt::PowerButton eqPower { "" };   // the whole EQ on or off, beside the EQ button
     void showOutputEq (bool show);

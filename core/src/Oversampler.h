@@ -8,6 +8,8 @@
 // every frequency is late by the same, known amount (latency()), so a delay loop can read that much earlier and its
 // echo times stay exact.
 
+#include "Simd.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -124,7 +126,7 @@ private:
 
     struct Filter
     {
-        std::vector<float> h;
+        std::vector<float> h, even, odd;   // all of it; every second value (for Up)
         Filter(int n, double beta, double cutoff)
         {
             const double pi = 3.14159265358979323846;
@@ -152,6 +154,8 @@ private:
             }
             for (auto& v : h)
                 v = static_cast<float>(v / total);   // unity gain at 0 Hz
+            for (size_t i = 0; i < h.size(); ++i)
+                (i % 2 == 0 ? even : odd).push_back(h[i]);
         }
     };
     static const Filter& filter(int stage)
@@ -175,18 +179,13 @@ private:
         }
         void process(float in, float& even, float& odd)
         {
-            const auto& h = filter(stage).h;
-            const int n = static_cast<int>(h.size()), size = (n + 1) / 2;
+            const auto& f = filter(stage);
+            const int size = static_cast<int>(f.even.size());
             pos = (pos == 0 ? size : pos) - 1;
             x[static_cast<size_t>(pos)] = x[static_cast<size_t>(pos + size)] = in;
             const float* r = x.data() + pos;   // r[0] is the newest
-            float e = 0.0f, o = 0.0f;
-            for (int k = 0; 2 * k < n; ++k)
-                e += h[static_cast<size_t>(2 * k)] * r[k];
-            for (int k = 0; 2 * k + 1 < n; ++k)
-                o += h[static_cast<size_t>(2 * k + 1)] * r[k];
-            even = 2.0f * e;
-            odd = 2.0f * o;
+            even = 2.0f * dot(f.even.data(), r, size);
+            odd = 2.0f * dot(f.odd.data(), r, static_cast<int>(f.odd.size()));
         }
     };
 
@@ -211,11 +210,7 @@ private:
             const int n = static_cast<int>(h.size());
             push(first, n);
             push(second, n);
-            const float* r = x.data() + pos;
-            float y = 0.0f;
-            for (int k = 0; k < n; ++k)
-                y += h[static_cast<size_t>(k)] * r[k];
-            return y;
+            return dot(h.data(), x.data() + pos, n);
         }
     };
 

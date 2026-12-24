@@ -472,7 +472,7 @@ double TransposeProcessor::getTailLengthSeconds() const
         double decay = 0.0;
         for (double f : { 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0 })
             decay = juce::jmax (decay, tp::ReverbEngine::targetDecay (p, f));
-        tail += decay + p.predelayMs / 1000.0;
+        tail += decay + p.predelayMs / 1000.0 + tp::ReverbEngine::swellSeconds (p);
     }
     if (delay.isOn())
     {

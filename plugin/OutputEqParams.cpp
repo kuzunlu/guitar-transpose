@@ -1,5 +1,7 @@
 #include "OutputEqParams.h"
 
+#include "tp/ReverbEngine.h"
+
 namespace outeq
 {
 namespace
@@ -88,6 +90,14 @@ void upgradeState (juce::ValueTree& state)
             setValue (id ("dl", f, "Byp"), value (filter + "Byp", 0.0f));
             setValue (filter + "On", 0.0f);
         }
+    }
+
+    // Until 0.8.0 the Vintage style had one type and no Era: it keeps its sound
+    if ((int) value ("rvStyle", 0.0f) == tp::ReverbParams::vintage && ! state.getChildWithProperty ("id", "rvVintageType").isValid())
+    {
+        setValue ("rvVintageType", (float) tp::ReverbParams::vintageClassic);
+        setValue ("rvEra", (float) tp::ReverbParams::cleanEra);
+        setValue ("rvMovement", (float) tp::ReverbParams::chorus);
     }
 
     // the Delay tab's modulation slots name their targets

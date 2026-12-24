@@ -18,8 +18,9 @@ constexpr double tapeSeconds = 11.0;     // 2 x (4 s x 4/3 groove + feel): room 
 constexpr double fadeMs = 30.0;          // Fade time change
 constexpr double smoothMs = 20.0;        // gains move this smoothly
 constexpr double maxWobbleMs = 6.0;      // wobble depth 1
-constexpr double maxFlutterMs = 0.35;    // flutter 1
-constexpr double diffuserMs[4] = { 7.3, 5.1, 3.7, 2.3 };
+constexpr double maxFlutterMs = 0.2;     // flutter 1, typical size: about 1 % of pitch, as from a very bad machine
+constexpr int diffuserStages = 6;
+constexpr double diffuserMs[diffuserStages] = { 7.3, 5.1, 3.7, 2.3, 1.37, 0.83 };
 constexpr int filterCount = DelayParams::maxFilters;
 constexpr int tapCount = DelayParams::maxTaps;
 
@@ -102,11 +103,11 @@ void copyCoefficients(detail::Biquad& to, const detail::Biquad& from)
 using detail::Shifter;
 using detail::Tape;
 
-// Four allpasses in a row: blurs every echo (in the loop: more on every repeat).
+// Six allpasses in a row: blurs every echo (in the loop: more on every repeat).
 struct Diffuser
 {
-    Tape lines[4];
-    int length[4] = { 2, 2, 2, 2 };
+    Tape lines[diffuserStages];
+    int length[diffuserStages] = { 2, 2, 2, 2, 2, 2 };
 
     void allocate(double fs)
     {
@@ -120,13 +121,13 @@ struct Diffuser
     }
     void setSize(double size, double fs, int instance)
     {
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < diffuserStages; ++i)
             length[i] = std::clamp(static_cast<int>(diffuserMs[i] * (0.2 + 1.8 * size) * (1.0 + 0.071 * instance) * 1e-3 * fs), 2,
                                    lines[i].size - 2);
     }
     float process(float x, float g)
     {
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < diffuserStages; ++i)
         {
             const float d = lines[i].at(length[i]);
             const float v = x + g * d;
@@ -438,17 +439,31 @@ struct Wobble
     }
 };
 
-// Flutter: fast random movement (white noise through two low-passes around 10 Hz).
+// Flutter: the fast movement of a tape machine. Two turning parts (about 5 and 9 times a second, never quite even)
+// and a random part, together of size 1 on average.
 struct Flutter
 {
     float a = 0.0f, b = 0.0f;
+    float turn[2] = { 0.0f, 0.0f };   // 0 ... 1
     uint32_t seed = 7;
 
-    float next(float c)
+    static float wave(float t)   // a sine from two parabolas
+    {
+        const float x = 2.0f * t - 1.0f;
+        return 4.0f * x * (1.0f - std::abs(x));
+    }
+
+    // c: of the random part's two low-passes (10 Hz); level: makes that part's size 1; step: 1 / sample rate
+    float next(float c, float level, float step)
     {
         a += (randomBipolar(seed) - a) * c;
         b += (a - b) * c;
-        return b;
+        const float random = level * b;
+        turn[0] += 5.3f * step * (1.0f - 0.07f * random);
+        turn[1] += 9.1f * step * (1.0f + 0.05f * random);
+        for (auto& t : turn)
+            t -= std::floor(t);
+        return 0.75f * random + 0.65f * (wave(turn[0]) + wave(turn[1]));
     }
 };
 
@@ -760,7 +775,8 @@ struct DelayEngine::Impl
     float hissLevel = 0.0f;
     double wobbleInc[6] {};
     double masterPhase = 0.0;
-    float wobbleDepth = 0.0f, flutterDepth = 0.0f, wobbleSlew = 1.0f, flutterCoef = 0.0f;
+    Smooth wobbleDepth, flutterDepth;   // they glide: a step in them is a step on the tape
+    float wobbleSlew = 1.0f, flutterCoef = 0.0f, flutterLevel = 1.0f;
     double feelSamples = 0.0;
     double glideCoef = 1.0;
     float duckAttack = 0.0f, duckRelease = 0.0f, dynAttack = 0.0f, dynRelease = 0.0f;
@@ -827,7 +843,10 @@ struct DelayEngine::Impl
         duckAttack = coef(5.0);
         dynAttack = coef(2.0);
         dynRelease = coef(120.0);
-        flutterCoef = static_cast<float>(1.0 - std::exp(-2.0 * pi * 10.0 / fs));
+        const double fc = 1.0 - std::exp(-2.0 * pi * 10.0 / fs), pole = (1.0 - fc) * (1.0 - fc);
+        flutterCoef = static_cast<float>(fc);
+        // white noise from -1 to 1 has a size of 1 / sqrt(3); this is what the two low-passes leave of it, turned round
+        flutterLevel = static_cast<float>(std::sqrt(3.0 * std::pow(1.0 - pole, 3.0) / (std::pow(fc, 4.0) * (1.0 + pole))));
         wobbleSlew = coef(3.0);
     }
 
@@ -843,6 +862,8 @@ struct DelayEngine::Impl
                 std::fill(std::begin(g.reversePhase), std::end(g.reversePhase), 0.0);
                 g.wobble.value = 0.0f;
                 g.flutter.a = g.flutter.b = 0.0f;
+                g.flutter.turn[0] = 0.13f * static_cast<float>(g.flutter.seed % 7);
+                g.flutter.turn[1] = 0.11f * static_cast<float>(g.flutter.seed % 9);
             }
         for (int c = 0; c < 2; ++c)
         {
@@ -1037,8 +1058,8 @@ struct DelayEngine::Impl
         lofiHold = 1.0 + 15.0 * lofi * lofi;
         lofiLevels = static_cast<float>(std::pow(2.0, 15.0 - 11.0 * lofi));
         hissLevel = 0.006f * p.noise * p.noise;
-        wobbleDepth = static_cast<float>(maxWobbleMs * 1e-3 * fs) * p.wobbleDepth * p.wobbleDepth;
-        flutterDepth = static_cast<float>(maxFlutterMs * 1e-3 * fs) * p.flutter * p.flutter * 3.0f;
+        wobbleDepth.target = static_cast<float>(maxWobbleMs * 1e-3 * fs) * p.wobbleDepth * p.wobbleDepth;
+        flutterDepth.target = static_cast<float>(maxFlutterMs * 1e-3 * fs) * p.flutter * p.flutter;
         const double rate = std::clamp(static_cast<double>(p.wobbleRateHz), 0.01, 40.0) / fs;
         for (int i = 0; i < 6; ++i)
             wobbleInc[i] = rate * (1.0 + (p.wobbleSpread < 0.0f ? -p.wobbleSpread * pathRate[i] : 0.0));
@@ -1063,7 +1084,7 @@ struct DelayEngine::Impl
 
         if (first)
         {
-            for (auto* s : { &dryGain, &wetGain, &width, &balanceL, &balanceR, &frozen, &feed, &mainGain, &mainPan, &segGain[0], &segGain[1], &loopK, &outK, &outAmount })
+            for (auto* s : { &dryGain, &wetGain, &width, &balanceL, &balanceR, &frozen, &feed, &mainGain, &mainPan, &segGain[0], &segGain[1], &loopK, &outK, &outAmount, &wobbleDepth, &flutterDepth })
                 s->snap();
             for (int c = 0; c < 2; ++c)
             {
@@ -1245,6 +1266,8 @@ struct DelayEngine::Impl
                 for (int s = 0; s < 2; ++s)
                     matrix[ch][s].step(c);
             }
+            wobbleDepth.step(0.2f * c);   // slower: it moves the pitch
+            flutterDepth.step(0.2f * c);
             if (anyTap)
                 for (int k = 0; k < tapCount; ++k)
                 {
@@ -1285,7 +1308,7 @@ struct DelayEngine::Impl
 
             // wobble and flutter of every path
             float wob[6] = {};
-            if (wobbleDepth > 0.0f)
+            if (wobbleDepth.value > 1.0e-3f)
             {
                 const bool phaseMode = p.wobbleSpread >= 0.0f;
                 double mp = masterPhase + wobbleInc[0];
@@ -1311,16 +1334,16 @@ struct DelayEngine::Impl
                         w.phase -= std::floor(w.phase);
                         phase = w.phase;
                     }
-                    wob[path] = wobbleDepth * w.next(phase, wrapped, p.wobbleShape, square ? wobbleSlew : 1.0f);
+                    wob[path] = wobbleDepth.value * w.next(phase, wrapped, p.wobbleShape, square ? wobbleSlew : 1.0f);
                 }
             }
             float flut[4] = {};
-            if (flutterDepth > 0.0f)
+            if (flutterDepth.value > 1.0e-3f)
                 for (int path = 0; path < 4; ++path)
-                    flut[path] = flutterDepth * seg[path / 2][path % 2].flutter.next(flutterCoef);
+                    flut[path] = flutterDepth.value * seg[path / 2][path % 2].flutter.next(flutterCoef, flutterLevel, static_cast<float>(1.0 / fs));
 
             // loop reads and passes
-            float passed[2][2] = {};
+            float passed[2][2] = {}, played[2][2] = {};   // played: what the loop reads
             for (int ch = 0; ch < 2; ++ch)
                 for (int s = 0; s < 2; ++s)
                 {
@@ -1329,7 +1352,7 @@ struct DelayEngine::Impl
                         continue;
                     moveLength(g);
                     const double move = (p.wobbleLoop ? wob[2 * ch + s] : 0.0f) + flut[2 * ch + s];
-                    const float r = g.read(move);
+                    const float r = played[ch][s] = g.read(move);
                     const float processed = runPass(g.pass, r, ch, frozen.value < 0.999f);
                     passed[ch][s] = processed + frozen.value * (r - processed);
                 }
@@ -1362,7 +1385,10 @@ struct DelayEngine::Impl
                         }
                     };
                     if (mainGain.value > 1e-5f)
-                        add(sg * mainGain.value * tapRead(g, 1.0, extra, tapCount), mainPan.value);
+                    {
+                        const bool same = ! p.reverse && feelSamples == 0.0 && ! p.wobbleOut;   // the loop has read it already
+                        add(sg * mainGain.value * (same ? played[ch][s] : tapRead(g, 1.0, extra, tapCount)), mainPan.value);
+                    }
                     if (anyTap)
                         for (int k = 0; k < tapCount; ++k)
                             if (tapOn[k] || tapGain[k].value > 1e-5f)

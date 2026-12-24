@@ -202,6 +202,10 @@ int main (int argc, char* argv[])
         tabs->setCurrentTabIndex (MainView::tabReverb);
     shoot (proc, *editor, outDir.getChildFile ("reverb.png"));
 
+    // Vintage style: its Type, Era and Movement work
+    set (proc, "rvStyle", 1.0f);
+    shoot (proc, *editor, outDir.getChildFile ("reverb-vintage.png"));
+
     // Spring style, Decay EQ band 4 bypassed
     set (proc, "rvStyle", 4.0f);
     set (proc, "rvDk4Byp", 1.0f);
